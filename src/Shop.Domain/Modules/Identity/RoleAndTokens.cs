@@ -20,11 +20,36 @@ public class Role : Entity<Guid>
         Description = description;
     }
 
+    public void Update(string name, string description)
+    {
+        Name = name.Trim();
+        NormalizedName = name.Trim().ToUpperInvariant();
+        Description = description;
+    }
+
     public void AddPermission(string permissionCode)
     {
         if (_permissions.All(p => p.PermissionCode != permissionCode))
         {
             _permissions.Add(new RolePermission(Id, permissionCode));
+        }
+    }
+
+    public void RemovePermission(string permissionCode)
+    {
+        var existing = _permissions.FirstOrDefault(p => p.PermissionCode == permissionCode);
+        if (existing is not null)
+        {
+            _permissions.Remove(existing);
+        }
+    }
+
+    public void SyncPermissions(IEnumerable<string> permissionCodes)
+    {
+        _permissions.Clear();
+        foreach (var code in permissionCodes.Distinct())
+        {
+            _permissions.Add(new RolePermission(Id, code));
         }
     }
 }

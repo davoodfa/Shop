@@ -2,12 +2,14 @@ using System.Text;
 using Hangfire;
 using Hangfire.SqlServer;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Shop.Application.Common;
 using Shop.Application.Modules.Identity;
+using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
 using Shop.Infrastructure.Services;
 
@@ -70,9 +72,11 @@ public static class DependencyInjection
             };
         });
 
-        services.AddAuthorization();
+        // 3. Permission-based Authorization
+        services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+        services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
-        // 3. Hangfire Background Jobs
+        // 4. Hangfire Background Jobs
         var useHangfire = configuration.GetValue<bool>("Hangfire:Enabled", false);
         if (useHangfire)
         {
@@ -92,11 +96,13 @@ public static class DependencyInjection
             services.AddHangfireServer();
         }
 
-        // 4. Identity & Core Services
+        // 5. Identity & Core Services
         services.AddHttpContextAccessor();
         services.AddScoped<IPasswordHasherService, PasswordHasherService>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IUserManagementService, UserManagementService>();
+        services.AddScoped<IRoleManagementService, RoleManagementService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
 

@@ -72,6 +72,9 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// 6. Seed initial identity roles and default administrator
+await Shop.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(app.Services);
+
 app.Run();
 
 // Required for WebApplicationFactory in Integration Tests

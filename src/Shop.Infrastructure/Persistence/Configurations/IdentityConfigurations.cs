@@ -11,6 +11,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.ToTable("Users");
 
         builder.HasKey(u => u.Id);
+        builder.Property(u => u.Id).ValueGeneratedNever();
 
         builder.Property(u => u.Email)
             .IsRequired()
@@ -41,6 +42,12 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRequired()
             .HasMaxLength(64);
 
+        builder.Property(u => u.EmailConfirmationToken)
+            .HasMaxLength(128);
+
+        builder.Property(u => u.PasswordResetToken)
+            .HasMaxLength(128);
+
         builder.HasMany(u => u.UserRoles)
             .WithOne(ur => ur.User)
             .HasForeignKey(ur => ur.UserId)
@@ -68,6 +75,7 @@ public class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.ToTable("Roles");
 
         builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
 
         builder.Property(r => r.Name)
             .IsRequired()
@@ -119,6 +127,7 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.ToTable("RefreshTokens");
 
         builder.HasKey(rt => rt.Id);
+        builder.Property(rt => rt.Id).ValueGeneratedNever();
 
         builder.Property(rt => rt.Token)
             .IsRequired()

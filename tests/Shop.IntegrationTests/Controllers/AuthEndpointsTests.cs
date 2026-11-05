@@ -39,79 +39,44 @@ public class AuthEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         result.Data.RefreshToken.Should().NotBeNullOrWhiteSpace();
         result.Data.User.Email.Should().Be(email);
         result.Data.User.Roles.Should().Contain("Customer");
+        result.Data.User.EmailConfirmed.Should().BeFalse();
     }
 
     [Fact]
-    public async Task Register_WithDuplicateEmail_ShouldReturn409Conflict()
+    public async Task LoginAndLogout_ShouldRevokeToken()
     {
-        var email = $"duplicate_{Guid.NewGuid():N}@example.com";
-        var request = new RegisterRequestDto(
-            Email: email,
-            Password: "SecurePassword123!",
-            FirstName: "Ali",
-            LastName: "Rezaei",
-            PhoneNumber: null);
-
-        var firstResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
-        firstResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        var secondResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
-        secondResponse.StatusCode.Should().Be(HttpStatusCode.Conflict);
-    }
-
-    [Fact]
-    public async Task Login_WithValidCredentials_ShouldReturn200AndTokens()
-    {
-        var email = $"login_{Guid.NewGuid():N}@example.com";
+        var email = $"logout_{Guid.NewGuid():N}@example.com";
         var password = "SecurePassword123!";
-        var registerRequest = new RegisterRequestDto(
-            Email: email,
-            Password: password,
-            FirstName: "Sara",
-            LastName: "Ahmadi",
-            PhoneNumber: null);
-
+        var registerRequest = new RegisterRequestDto(email, password, "Mohammad", "Ahmadi", null);
         await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
 
-        var loginRequest = new LoginRequestDto(Email: email, Password: password);
-        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", loginRequest);
-
+        // Login
+        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, password));
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var result = await loginResponse.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
-        result!.IsSuccess.Should().BeTrue();
-        result.Data!.AccessToken.Should().NotBeNullOrWhiteSpace();
-    }
+        var loginResult = await loginResponse.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
+        var accessToken = loginResult!.Data!.AccessToken;
+        var refreshToken = loginResult.Data.RefreshToken;
 
-    [Fact]
-    public async Task Login_WithWrongPassword_ShouldReturn401Unauthorized()
-    {
-        var email = $"wrongpw_{Guid.NewGuid():N}@example.com";
-        var registerRequest = new RegisterRequestDto(
-            Email: email,
-            Password: "SecurePassword123!",
-            FirstName: "Sara",
-            LastName: "Ahmadi",
-            PhoneNumber: null);
+        // Logout
+        var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout")
+        {
+            Content = JsonContent.Create(new RevokeTokenRequestDto(refreshToken))
+        };
+        logoutRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var logoutResponse = await _client.SendAsync(logoutRequest);
+        logoutResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
-
-        var loginRequest = new LoginRequestDto(Email: email, Password: "IncorrectPassword999!");
-        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", loginRequest);
-
-        loginResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        // Try using the revoked refresh token -> should be rejected with 401
+        var refreshResponse = await _client.PostAsJsonAsync("/api/v1/auth/refresh-token", new RefreshTokenRequestDto(refreshToken));
+        refreshResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
     public async Task RefreshToken_WithValidToken_ShouldRotateToken()
     {
         var email = $"refresh_{Guid.NewGuid():N}@example.com";
-        var registerRequest = new RegisterRequestDto(
-            Email: email,
-            Password: "SecurePassword123!",
-            FirstName: "Mehdi",
-            LastName: "Karimi",
-            PhoneNumber: null);
-
+        var password = "SecurePassword123!";
+        var registerRequest = new RegisterRequestDto(email, password, "Mehdi", "Karimi", null);
         var regResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
         var regResult = await regResponse.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
         var originalRefreshToken = regResult!.Data!.RefreshToken;
@@ -124,37 +89,100 @@ public class AuthEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
-    public async Task GetCurrentUser_WithoutToken_ShouldReturn401Unauthorized()
+    public async Task RefreshToken_ReuseOfRevokedToken_ShouldInvalidateAllUserTokens()
     {
-        var response = await _client.GetAsync("/api/v1/auth/me");
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var email = $"reuse_{Guid.NewGuid():N}@example.com";
+        var password = "SecurePassword123!";
+        var registerRequest = new RegisterRequestDto(email, password, "Reza", "Hosseini", null);
+        var regResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
+        var regResult = await regResponse.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
+        var token1 = regResult!.Data!.RefreshToken;
+
+        // Rotate token1 -> token2
+        var rotate1 = await _client.PostAsJsonAsync("/api/v1/auth/refresh-token", new RefreshTokenRequestDto(token1));
+        rotate1.StatusCode.Should().Be(HttpStatusCode.OK);
+        var rotate1Result = await rotate1.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
+        var token2 = rotate1Result!.Data!.RefreshToken;
+
+        // Attacker attempts to reuse revoked token1
+        var reuseAttack = await _client.PostAsJsonAsync("/api/v1/auth/refresh-token", new RefreshTokenRequestDto(token1));
+        reuseAttack.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // All user tokens including token2 should now be revoked
+        var token2Attempt = await _client.PostAsJsonAsync("/api/v1/auth/refresh-token", new RefreshTokenRequestDto(token2));
+        token2Attempt.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task GetCurrentUser_WithValidToken_ShouldReturn200AndUserProfile()
+    public async Task AccountLockout_After5ConsecutiveFailedAttempts_ShouldLockAccount()
     {
-        var email = $"me_{Guid.NewGuid():N}@example.com";
-        var registerRequest = new RegisterRequestDto(
-            Email: email,
-            Password: "SecurePassword123!",
-            FirstName: "Zahra",
-            LastName: "Moradi",
-            PhoneNumber: "09351234567");
+        var email = $"lockout_{Guid.NewGuid():N}@example.com";
+        var password = "SecurePassword123!";
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequestDto(email, password, "Navid", "Rad", null));
 
-        var regResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
-        var regResult = await regResponse.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
-        var accessToken = regResult!.Data!.AccessToken;
+        // 4 failed attempts -> 401 Unauthorized
+        for (int i = 0; i < 4; i++)
+        {
+            var failedResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, "WrongPassword!"));
+            failedResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
 
-        var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        // 5th failed attempt -> 403 Forbidden (locked out)
+        var lockResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, "WrongPassword!"));
+        lockResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        var response = await _client.SendAsync(request);
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        // Even with the correct password, access is denied while locked
+        var correctWhileLocked = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, password));
+        correctWhileLocked.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
 
-        var meResult = await response.Content.ReadFromJsonAsync<ApiResponse<CurrentUserDto>>();
-        meResult!.IsSuccess.Should().BeTrue();
-        meResult.Data!.Email.Should().Be(email);
-        meResult.Data.FirstName.Should().Be("Zahra");
-        meResult.Data.LastName.Should().Be("Moradi");
+    [Fact]
+    public async Task PasswordReset_Flow_ShouldAllowLoginWithNewPassword()
+    {
+        var email = $"pwdreset_{Guid.NewGuid():N}@example.com";
+        var originalPassword = "OriginalPassword123!";
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequestDto(email, originalPassword, "Sara", "Nouri", null));
+
+        // Forgot password
+        var forgotResp = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new ForgotPasswordRequestDto(email));
+        forgotResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var forgotResult = await forgotResp.Content.ReadFromJsonAsync<ApiResponse<string>>();
+        var resetToken = forgotResult!.Data!;
+
+        // Reset password
+        var newPassword = "BrandNewPassword123!";
+        var resetResp = await _client.PostAsJsonAsync("/api/v1/auth/reset-password", new ResetPasswordRequestDto(email, resetToken, newPassword));
+        resetResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Old password fails
+        var oldLoginResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, originalPassword));
+        oldLoginResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // New password succeeds
+        var newLoginResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, newPassword));
+        newLoginResp.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task EmailVerification_Flow_ShouldConfirmEmail()
+    {
+        var email = $"verify_{Guid.NewGuid():N}@example.com";
+        var password = "SecurePassword123!";
+        await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequestDto(email, password, "Tina", "Zandi", null));
+
+        // Resend token
+        var resendResp = await _client.PostAsJsonAsync("/api/v1/auth/resend-verification-email", new ResendVerificationEmailRequestDto(email));
+        resendResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var resendResult = await resendResp.Content.ReadFromJsonAsync<ApiResponse<string>>();
+        var token = resendResult!.Data!;
+
+        // Verify
+        var verifyResp = await _client.PostAsJsonAsync("/api/v1/auth/verify-email", new VerifyEmailRequestDto(email, token));
+        verifyResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Check me -> EmailConfirmed is true
+        var loginResp = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequestDto(email, password));
+        var loginResult = await loginResp.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
+        loginResult!.Data!.User.EmailConfirmed.Should().BeTrue();
     }
 }

@@ -3,8 +3,23 @@ namespace Shop.Domain.Modules.Identity;
 public static class Roles
 {
     public const string SuperAdmin = "SuperAdmin";
-    public const string StoreManager = "StoreManager";
+    public const string StoreAdmin = "StoreAdmin";
+    public const string ProductManager = "ProductManager";
+    public const string OrderManager = "OrderManager";
+    public const string InventoryManager = "InventoryManager";
+    public const string ContentManager = "ContentManager";
     public const string Customer = "Customer";
+
+    public static readonly IReadOnlyList<string> All = new[]
+    {
+        SuperAdmin,
+        StoreAdmin,
+        ProductManager,
+        OrderManager,
+        InventoryManager,
+        ContentManager,
+        Customer
+    };
 }
 
 public static class Permissions
@@ -15,16 +30,21 @@ public static class Permissions
         public const string Manage = "catalog.manage";
     }
 
+    public static class Inventory
+    {
+        public const string View = "inventory.view";
+        public const string Manage = "inventory.manage";
+    }
+
     public static class Orders
     {
         public const string View = "orders.view";
         public const string Manage = "orders.manage";
     }
 
-    public static class Inventory
+    public static class Content
     {
-        public const string View = "inventory.view";
-        public const string Manage = "inventory.manage";
+        public const string Manage = "content.manage";
     }
 
     public static class Customers
@@ -33,13 +53,42 @@ public static class Permissions
         public const string Manage = "customers.manage";
     }
 
-    public static class Promotions
+    public static class Users
     {
-        public const string Manage = "promotions.manage";
+        public const string View = "users.view";
+        public const string Manage = "users.manage";
+    }
+
+    public static class RolesManagement
+    {
+        public const string Manage = "roles.manage";
     }
 
     public static class Settings
     {
         public const string Manage = "settings.manage";
     }
+
+    public static class Reports
+    {
+        public const string View = "reports.view";
+    }
+
+    public static IReadOnlyList<string> All => new[]
+    {
+        Catalog.View,
+        Catalog.Manage,
+        Inventory.View,
+        Inventory.Manage,
+        Orders.View,
+        Orders.Manage,
+        Content.Manage,
+        Customers.View,
+        Customers.Manage,
+        Users.View,
+        Users.Manage,
+        RolesManagement.Manage,
+        Settings.Manage,
+        Reports.View
+    };
 }
