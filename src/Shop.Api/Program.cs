@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using Serilog;
 using Shop.Api.Middlewares;
@@ -97,7 +98,16 @@ app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapControllers();
 
-// 6. Seed initial identity roles, default administrator, CMS and SEO data
+// 6. Migrate Database & Seed initial identity roles, default administrator, CMS and SEO data
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<Shop.Infrastructure.Persistence.ShopDbContext>();
+    if (context.Database.IsRelational())
+    {
+        await context.Database.MigrateAsync();
+    }
+}
+
 await Shop.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(app.Services);
 await Shop.Infrastructure.Persistence.CmsAndSeoDataSeeder.SeedAsync(app.Services);
 
