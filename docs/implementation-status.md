@@ -3,9 +3,9 @@
 Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone Rates, Shipments, Scoped Coupons, Eligibility & Campaigns)
 
 ## Current Status Overview
-- **Phase**: Phase 8 (Advanced Shipping & Promotions Module) - **COMPLETE**
-- **Overall Solution Health**: 92 Tests Passing (59 Unit, 33 Integration), 0 Failures, 0 Warnings
-- **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server
+- **Phase**: Storefront Application (Nuxt 4 / Vue 3 / TypeScript) - **COMPLETE**
+- **Overall Solution Health**: 92 Backend Tests Passing (59 Unit, 33 Integration) + Nuxt 4 Storefront Verified in Production SSR
+- **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server, Nuxt 4 / Vue 3 / Nitro / Tailwind CSS
 - **Next Phase**: Phase 9 (Customers & Reviews Modules)
 
 ---
@@ -185,6 +185,41 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
   - 6 new Unit Tests in `ShippingDomainTests.cs` and `PromotionDomainTests.cs` (Zone matching, rule calculation with weight/free threshold, shipment lifecycle, first-time eligibility, per-customer limits, product scoping, campaign precedence).
   - 4 new End-to-End Integration Tests in `AdvancedShippingAndPromotionsTests.cs` (Zone-based fee calculation endpoint, first-time & per-customer coupon rejection, shipment fulfillment lifecycle transitioning order to Shipped/Delivered, campaign CRUD).
   - Total Solution Tests: 92 passed, 0 failed.
+
+### Phase 9: Public Storefront Application (Nuxt 4 / Vue 3 / TypeScript)
+- [x] **Framework & Architecture**:
+  - Nuxt 4 (`future: { compatibilityVersion: 4 }`), Vue 3, TypeScript, Pinia, Tailwind CSS.
+  - Full Server-Side Rendering (`ssr: true`) for all public pages.
+  - Hybrid caching strategy via Nitro `routeRules` (ISR for `/`, `/products`, `/c/**`, `/p/**`, `/page/**`, `/contact`; strict `no-store, no-cache` for `/cart`, `/checkout`, `/profile/**`, `/auth/**`).
+  - Independent API client composable (`useApi.ts`) with automated token refresh on 401 and zero token leaks in SSR HTML payloads.
+  - Pinia state stores (`useAuthStore`, `useCartStore`) with persistent cookie synchronisation (`sameSite: 'lax'`).
+  - Full RTL direction support (`htmlAttrs: { lang: 'fa', dir: 'rtl' }`) and Persian typography.
+- [x] **Storefront Pages Implemented**:
+  - `Home` (`/`): Hero banner, categories grid, newest products, features.
+  - `Category` (`/c/[slug]`): Category banner, subcategories, products with sorting and pagination, 404 handling.
+  - `Product Listing` (`/products`): Faceted search, category filter, brand filter, sorting, SEO-friendly pagination.
+  - `Product Details` (`/p/[slug]`): Gallery with thumbnail selector, variant selector (SKU, price, stock), quantity controls, Add to Cart, specifications table.
+  - `Search` (`/search`): Real-time search query with pagination, empty state, and noindex robots tag.
+  - `Cart` (`/cart`): Items list, quantity adjustment, remove item, coupon code application and removal, subtotal & discount summary.
+  - `Checkout` (`/checkout`): Shipping address form, shipping method selection, dynamic backend fee estimation, customer notes, order placement with idempotency key, sandbox payment gateway redirection.
+  - `Payment Callback` (`/checkout/callback`): Verification with backend callback API, authority reference, status badge, order tracking link.
+  - `Login` (`/auth/login`) & `Register` (`/auth/register`): Validated forms, cookie management, automatic redirect to return URL.
+  - `Customer Profile` (`/profile`): User details, verification status, fast links.
+  - `Orders History` (`/profile/orders`): Chronological order list, status badges, totals.
+  - `Order Details` (`/profile/orders/[id]`): Frozen address snapshot, carrier tracking code & URL, item details, order cancellation for pending orders.
+  - `Static CMS Pages` (`/page/[slug]`): About Us, Privacy Policy, Terms, FAQ.
+  - `Contact Us` (`/contact`): Office coordinates, telephone, email, contact form, prerendered in build.
+  - `404 Not Found` (`/[...all]`): Returns HTTP 404 status code with clean, user-friendly UI and home link.
+- [x] **SEO & Schema.org Structured Data**:
+  - Dynamic Meta Title with site name template (`%s | فروشگاه اینترنتی مدرن`).
+  - Meta Description & Canonical URLs (`<link rel="canonical">`).
+  - OpenGraph tags (`og:title`, `og:description`, `og:url`, `og:image`, `og:locale: 'fa_IR'`).
+  - Structured Data JSON-LD (`schema.org/Product` with price, currency, availability; `schema.org/BreadcrumbList` with position and URL).
+  - Dynamic `sitemap.xml` listing static pages, categories, and products.
+  - Dynamic `robots.txt` disallowing personal pages and pointing to `sitemap.xml`.
+- [x] **Verification**:
+  - Production build (`npm run build`) completed cleanly with 0 errors.
+  - Server preview run on port 3000 verified via HTTP tests (200 OK for SSR pages, 404 for unknown routes, valid XML sitemap, valid robots.txt, valid JSON-LD tags, strict no-cache headers on personal routes).
 
 ---
 
