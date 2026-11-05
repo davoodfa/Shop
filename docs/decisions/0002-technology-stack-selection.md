@@ -8,8 +8,8 @@ The system requires a robust, high-performance technology stack suitable for pro
 
 ## Decision
 1. **Backend**:
-   - .NET 9 (C# 13) for backend Web API and business logic.
-   - Entity Framework Core 9 with Microsoft SQL Server for ORM and persistence.
+   - .NET 10 (C# 14) for backend Web API and business logic.
+   - Entity Framework Core 10 with Microsoft SQL Server for ORM and persistence.
    - Hangfire with SQL Server storage for resilient background job processing.
    - OpenAPI with Scalar / Swagger for interactive documentation.
    - Serilog for structured JSON logging.
@@ -23,5 +23,5 @@ The system requires a robust, high-performance technology stack suitable for pro
 
 ## Consequences
 - Single language (TypeScript) for both frontends ensures consistent DX.
-- Modern C# / .NET 9 delivers high execution speed, minimal memory overhead, and strong compile-time type safety.
+- Modern C# / .NET 10 delivers maximum execution speed, zero warning builds, minimal memory overhead, and strong compile-time type safety.
 - SQL Server ensures enterprise-grade relational consistency.

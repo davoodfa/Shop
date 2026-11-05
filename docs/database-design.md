@@ -2,7 +2,7 @@
 
 ## 1. Primary Engine & Strategy
 - **RDBMS**: Microsoft SQL Server.
-- **ORM**: Entity Framework Core 9.
+- **ORM**: Entity Framework Core 10.
 - **Approach**: Code-First with strongly typed Fluent API configurations (`IEntityTypeConfiguration<T>`). No data annotations contaminating domain entities.
 - **Migrations**: Automated and audited migration files stored in `Shop.Infrastructure/Persistence/Migrations`.
 
