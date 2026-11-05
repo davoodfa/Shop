@@ -39,6 +39,17 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Catalog.ProductCategory> ProductCategories => Set<Shop.Domain.Modules.Catalog.ProductCategory>();
     public DbSet<Shop.Domain.Modules.Catalog.ProductVariantAttributeValue> ProductVariantAttributeValues => Set<Shop.Domain.Modules.Catalog.ProductVariantAttributeValue>();
 
+    // Pricing Module
+    public DbSet<Shop.Domain.Modules.Pricing.TaxRule> TaxRules => Set<Shop.Domain.Modules.Pricing.TaxRule>();
+    public DbSet<Shop.Domain.Modules.Pricing.PriceRule> PriceRules => Set<Shop.Domain.Modules.Pricing.PriceRule>();
+
+    // Inventory Module
+    public DbSet<Shop.Domain.Modules.Inventory.Warehouse> Warehouses => Set<Shop.Domain.Modules.Inventory.Warehouse>();
+    public DbSet<Shop.Domain.Modules.Inventory.StockItem> StockItems => Set<Shop.Domain.Modules.Inventory.StockItem>();
+    public DbSet<Shop.Domain.Modules.Inventory.StockReservation> StockReservations => Set<Shop.Domain.Modules.Inventory.StockReservation>();
+    public DbSet<Shop.Domain.Modules.Inventory.StockLedgerEntry> StockLedgerEntries => Set<Shop.Domain.Modules.Inventory.StockLedgerEntry>();
+    public DbSet<Shop.Domain.Modules.Inventory.StockMovement> StockMovements => Set<Shop.Domain.Modules.Inventory.StockMovement>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

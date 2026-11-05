@@ -36,6 +36,12 @@ public static class Permissions
         public const string Manage = "inventory.manage";
     }
 
+    public static class Pricing
+    {
+        public const string View = "pricing.view";
+        public const string Manage = "pricing.manage";
+    }
+
     public static class Orders
     {
         public const string View = "orders.view";
@@ -80,6 +86,8 @@ public static class Permissions
         Catalog.Manage,
         Inventory.View,
         Inventory.Manage,
+        Pricing.View,
+        Pricing.Manage,
         Orders.View,
         Orders.Manage,
         Content.Manage,

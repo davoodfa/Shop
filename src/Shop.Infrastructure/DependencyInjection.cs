@@ -10,6 +10,8 @@ using Microsoft.IdentityModel.Tokens;
 using Shop.Application.Common;
 using Shop.Application.Modules.Catalog;
 using Shop.Application.Modules.Identity;
+using Shop.Application.Modules.Inventory;
+using Shop.Application.Modules.Pricing;
 using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
 using Shop.Infrastructure.Services;
@@ -113,6 +115,10 @@ public static class DependencyInjection
         services.AddScoped<IBrandService, BrandService>();
         services.AddScoped<IAttributeService, AttributeService>();
         services.AddScoped<Shop.Application.Modules.Catalog.ICatalogService, CatalogService>();
+
+        // 7. Pricing & Inventory Services
+        services.AddScoped<IPricingService, PricingService>();
+        services.AddScoped<IInventoryService, InventoryService>();
 
         return services;
     }

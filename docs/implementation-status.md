@@ -1,12 +1,12 @@
 # Implementation Status
 
-Last updated: Phase 4 (Catalog, Categories, Brands, Variants, Attributes & Faceted Search Complete)
+Last updated: Phase 5 (Pricing & Inventory Modules Complete with Concurrency-Safe Stock & Financial Accuracy)
 
 ## Current Status Overview
-- **Phase**: Phase 4 (Catalog Management Module) - **COMPLETE**
-- **Overall Solution Health**: 35 Tests Passing (20 Unit, 15 Integration), 0 Failures, 0 Warnings
+- **Phase**: Phase 5 (Pricing & Inventory Modules) - **COMPLETE**
+- **Overall Solution Health**: 53 Tests Passing (32 Unit, 21 Integration), 0 Failures, 0 Warnings
 - **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server
-- **Next Phase**: Phase 5 (Pricing & Inventory Modules)
+- **Next Phase**: Phase 6 (Cart & Checkout Modules)
 
 ---
 
@@ -50,6 +50,7 @@ Last updated: Phase 4 (Catalog, Categories, Brands, Variants, Attributes & Facet
   - `InitialIdentityAndInfrastructure`
   - `AddIdentityFeatures`
   - `AddCatalogModule`
+  - `AddPricingAndInventoryModules`
 
 ### Phase 3: Identity, Access Management & Security System
 - [x] **Registration**: Validated customer registration with BCrypt hashing and email confirmation token generation.
@@ -113,20 +114,35 @@ Last updated: Phase 4 (Catalog, Categories, Brands, Variants, Attributes & Facet
   - `Admin Categories`: Full hierarchical category CRUD, display order, self-parenting prevention.
   - `Admin Brands`: Full brand CRUD, website and logo management.
   - `Admin Attributes`: Attribute definitions and dynamic value management.
+
+### Phase 5: Pricing & Inventory Modules
+- [x] **Pricing Architecture**:
+  - **Base & Sale Price**: Accurate handling of base price, compare-at pricing, and direct sale prices.
+  - **Discounts & Scheduled Pricing**: `PriceRule` aggregate supporting percentage discounts, fixed amount discounts, and time-window scheduling (`StartDateUtc`, `EndDateUtc`, `Priority`).
+  - **Tax Rules**: `TaxRule` aggregate supporting configurable rates and default assignment with explicit rounding (`MidpointRounding.AwayFromZero`).
+  - **Backend-Only Final Price Authority**: `IPricingService` and `CalculatedPriceDto` calculating `BasePrice`, `DiscountAmount`, `PriceBeforeTax`, `TaxAmount`, `FinalPrice`, `Currency` ("USD"), and applied rules.
+  - **Financial Precision**: All calculations strictly use `decimal(18,2)` with currency explicit.
+- [x] **Inventory Architecture**:
+  - **Warehouses**: `Warehouse` aggregate supporting multi-warehouse readiness, active status, and default fulfillment routing.
+  - **Stock Items**: `StockItem` aggregate tracking physical stock (`QuantityOnHand`), reserved stock (`QuantityReserved`), and computed available stock (`QuantityAvailable => QuantityOnHand - QuantityReserved`).
+  - **Overselling Prevention**: Invariant checks strictly disallowing reserving, dispatching, or adjusting below zero when negative stock is disallowed (`AllowNegativeStock = false`).
+  - **Concurrency Safety**: High-concurrency per-variant synchronization mechanism ensuring race conditions during parallel checkout cannot oversell.
+  - **Stock Reservations**: `StockReservation` with status (`Active`, `Committed`, `Released`, `Expired`) and configurable expiry time.
+  - **Immutable Stock Ledger**: `StockLedgerEntry` recording every physical movement, adjustment, receipt, reservation, and release with running balances (`QuantityOnHandAfter`, `QuantityReservedAfter`, `QuantityAvailableAfter`).
+  - **Stock Movements**: Inter-warehouse transfers (`StockMovement`) tracking dispatch, transit, completion, and cancellation.
 - [x] **Automated Tests**:
-  - 8 new Unit Tests in `CatalogDomainTests.cs` (Product aggregate invariants, variant SKU uniqueness, main image invariants, specifications sync, category hierarchy, attribute values).
-  - 4 comprehensive new Integration Tests in `CatalogEndpointsTests.cs` (Category CRUD lifecycle, Brand CRUD lifecycle, Product full lifecycle with duplicate SKU 409 rejection, faceted search filtering, storefront visibility, RBAC permission enforcement).
-  - Total Solution Tests: 35 passed, 0 failed.
+  - 12 new Unit Tests in `PricingDomainTests.cs` and `InventoryDomainTests.cs`.
+  - 6 new Integration Tests in `PricingEndpointsTests.cs` and `InventoryEndpointsTests.cs` (including concurrent reservation test under parallel load).
+  - Total Solution Tests: 53 passed, 0 failed.
 
 ---
 
 ## In-Progress Requirements
-- [ ] Phase 5: Pricing & Inventory Modules.
+- [ ] Phase 6: Cart & Checkout Modules.
 
 ---
 
 ## Pending Requirements
-- [ ] Phase 6: Cart & Checkout Modules
 - [ ] Phase 7: Orders, Shipping & Payments Modules
 - [ ] Phase 8: Customers, Promotions & Reviews Modules
 - [ ] Phase 9: CMS, SEO, Notifications & Reporting Modules
@@ -137,7 +153,7 @@ Last updated: Phase 4 (Catalog, Categories, Brands, Variants, Attributes & Facet
 ---
 
 ## Failed Tests
-*0 failed tests (35 passed).*
+*0 failed tests (53 passed).*
 
 ---
 
