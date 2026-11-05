@@ -21,6 +21,7 @@ pnpm-debug.log*
 dist/
 .nitro/
 .cache/
+*.tsbuildinfo
 
 ## IDE / Editors
 .vs/
