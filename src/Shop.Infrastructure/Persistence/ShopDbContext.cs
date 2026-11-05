@@ -27,6 +27,18 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
+    // Catalog Module
+    public DbSet<Shop.Domain.Modules.Catalog.Category> Categories => Set<Shop.Domain.Modules.Catalog.Category>();
+    public DbSet<Shop.Domain.Modules.Catalog.Brand> Brands => Set<Shop.Domain.Modules.Catalog.Brand>();
+    public DbSet<Shop.Domain.Modules.Catalog.Product> Products => Set<Shop.Domain.Modules.Catalog.Product>();
+    public DbSet<Shop.Domain.Modules.Catalog.ProductVariant> ProductVariants => Set<Shop.Domain.Modules.Catalog.ProductVariant>();
+    public DbSet<Shop.Domain.Modules.Catalog.ProductAttribute> ProductAttributes => Set<Shop.Domain.Modules.Catalog.ProductAttribute>();
+    public DbSet<Shop.Domain.Modules.Catalog.AttributeValue> AttributeValues => Set<Shop.Domain.Modules.Catalog.AttributeValue>();
+    public DbSet<Shop.Domain.Modules.Catalog.ProductImage> ProductImages => Set<Shop.Domain.Modules.Catalog.ProductImage>();
+    public DbSet<Shop.Domain.Modules.Catalog.ProductSpecification> ProductSpecifications => Set<Shop.Domain.Modules.Catalog.ProductSpecification>();
+    public DbSet<Shop.Domain.Modules.Catalog.ProductCategory> ProductCategories => Set<Shop.Domain.Modules.Catalog.ProductCategory>();
+    public DbSet<Shop.Domain.Modules.Catalog.ProductVariantAttributeValue> ProductVariantAttributeValues => Set<Shop.Domain.Modules.Catalog.ProductVariantAttributeValue>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

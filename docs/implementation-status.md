@@ -1,12 +1,12 @@
 # Implementation Status
 
-Last updated: Phase 3 (Identity & Access Management Complete with Enterprise Security)
+Last updated: Phase 4 (Catalog, Categories, Brands, Variants, Attributes & Faceted Search Complete)
 
 ## Current Status Overview
-- **Phase**: Phase 3 (Comprehensive Identity, Authentication & Authorization System) - **COMPLETE**
-- **Overall Solution Health**: 23 Tests Passing (12 Unit, 11 Integration), 0 Failures, 0 Warnings
+- **Phase**: Phase 4 (Catalog Management Module) - **COMPLETE**
+- **Overall Solution Health**: 35 Tests Passing (20 Unit, 15 Integration), 0 Failures, 0 Warnings
 - **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server
-- **Next Phase**: Phase 4 (Catalog, Categories, Brands & Product Variants & Attributes)
+- **Next Phase**: Phase 5 (Pricing & Inventory Modules)
 
 ---
 
@@ -49,6 +49,7 @@ Last updated: Phase 3 (Identity & Access Management Complete with Enterprise Sec
 - [x] EF Core migrations:
   - `InitialIdentityAndInfrastructure`
   - `AddIdentityFeatures`
+  - `AddCatalogModule`
 
 ### Phase 3: Identity, Access Management & Security System
 - [x] **Registration**: Validated customer registration with BCrypt hashing and email confirmation token generation.
@@ -87,20 +88,44 @@ Last updated: Phase 3 (Identity & Access Management Complete with Enterprise Sec
   - Single session revocation (`POST /api/v1/auth/sessions/{id}/revoke`).
   - All sessions revocation (`POST /api/v1/auth/sessions/revoke-all`).
 - [x] **Initial Data Seeder**: Automated startup seeding for roles and default SuperAdmin (`admin@shop.local` / `Admin@123456`).
+
+### Phase 4: Catalog Management Module
+- [x] **Domain Entities & Aggregates**:
+  - `Product`: Rich Aggregate Root with methods (`Create`, `UpdateDetails`, `Publish`, `Unpublish`, `Archive`, `AddCategory`, `SyncCategories`, `AddVariant`, `RemoveVariant`, `AddImage`, `SetMainImage`, `RemoveImage`, `AddSpecification`, `SyncSpecifications`).
+  - `ProductVariant`: Independent SKU, price, compareAtPrice, costPrice, weightKg, RowVersion concurrency token, soft-deletable.
+  - `ProductAttribute` & `AttributeValue`: Dynamic configurable variant attributes (e.g. Color, Size) separate from technical specifications.
+  - `ProductVariantAttributeValue`: Mapping between variant and attribute values with soft-deletion.
+  - `Category`: Hierarchical category aggregate with parent-child tree relationship and recursive tree navigation.
+  - `Brand`: Brand aggregate with SEO slug, logo, website URL, and soft-deletion.
+  - `ProductImage`: URL path reference, alt text, display order, main image indicator.
+  - `ProductCategory`: Many-to-many relationship supporting primary category designation and soft-deletion.
+  - `ProductSpecification`: Informational key-value specifications grouped logically (e.g. Display -> Resolution: 4K).
+  - `ProductStatus`: Enum representing lifecycle states (`Draft`, `Published`, `Archived`).
+- [x] **Engineering & Business Rules**:
+  - **SKU Uniqueness**: Enforced at aggregate level and unique database constraint across variants.
+  - **Variant Attributes vs Specifications**: Clear separation between purchasable variant attributes and informational specs.
+  - **Image Storage Abstraction**: Integrated `IFileStorageService` saving images to disk (`LocalStorageService`) / CDN; only relative URLs stored in database.
+  - **Historical Order Preservation**: Products and child entities implement `ISoftDeletable` so deleting a product or variant never destroys historical records.
+  - **Slug & SKU Validation**: Regex validations (`^[a-z0-9]+(?:-[a-z0-9]+)*$` and `^[a-zA-Z0-9_-]+$`) enforced via FluentValidation and uniqueness checked in service layer.
+- [x] **Storefront & Admin API Endpoints**:
+  - `Storefront`: `GET /api/v1/storefront/catalog/products` (faceted search, pagination, category tree filtering, price filtering, sorting), `GET /api/v1/storefront/catalog/products/{slug}` (complete product detail), `GET /api/v1/storefront/catalog/categories` (hierarchical tree), `GET /api/v1/storefront/catalog/brands`.
+  - `Admin Products`: Full CRUD, status transitions (`publish`, `unpublish`, `archive`), variant management, multipart image upload, main image toggling, specifications synchronization.
+  - `Admin Categories`: Full hierarchical category CRUD, display order, self-parenting prevention.
+  - `Admin Brands`: Full brand CRUD, website and logo management.
+  - `Admin Attributes`: Attribute definitions and dynamic value management.
 - [x] **Automated Tests**:
-  - 12 unit tests in `Shop.UnitTests`
-  - 11 integration tests in `Shop.IntegrationTests`
-  - Total: 23 passed, 0 failed.
+  - 8 new Unit Tests in `CatalogDomainTests.cs` (Product aggregate invariants, variant SKU uniqueness, main image invariants, specifications sync, category hierarchy, attribute values).
+  - 4 comprehensive new Integration Tests in `CatalogEndpointsTests.cs` (Category CRUD lifecycle, Brand CRUD lifecycle, Product full lifecycle with duplicate SKU 409 rejection, faceted search filtering, storefront visibility, RBAC permission enforcement).
+  - Total Solution Tests: 35 passed, 0 failed.
 
 ---
 
 ## In-Progress Requirements
-- [ ] Phase 4: Catalog, Categories, Brands & Product Variants & Attributes.
+- [ ] Phase 5: Pricing & Inventory Modules.
 
 ---
 
 ## Pending Requirements
-- [ ] Phase 5: Pricing & Inventory Modules
 - [ ] Phase 6: Cart & Checkout Modules
 - [ ] Phase 7: Orders, Shipping & Payments Modules
 - [ ] Phase 8: Customers, Promotions & Reviews Modules
@@ -112,7 +137,7 @@ Last updated: Phase 3 (Identity & Access Management Complete with Enterprise Sec
 ---
 
 ## Failed Tests
-*0 failed tests (23 passed).*
+*0 failed tests (35 passed).*
 
 ---
 

@@ -1,0 +1,1046 @@
+using Microsoft.EntityFrameworkCore;
+using Shop.Application.Common;
+using Shop.Application.Modules.Catalog;
+using Shop.Domain.Modules.Catalog;
+using Shop.Infrastructure.Persistence;
+
+namespace Shop.Infrastructure.Services;
+
+public class CategoryService : ICategoryService
+{
+    private readonly ShopDbContext _context;
+
+    public CategoryService(ShopDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<Result<IReadOnlyList<CategoryDto>>> GetAllCategoriesAsync(bool includeInactive = false, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Categories.AsNoTracking();
+        if (!includeInactive)
+        {
+            query = query.Where(c => c.IsActive);
+        }
+
+        var categories = await query
+            .OrderBy(c => c.DisplayOrder)
+            .ThenBy(c => c.Name)
+            .Select(c => new CategoryDto(
+                c.Id,
+                c.Name,
+                c.Slug,
+                c.Description,
+                c.ImageUrl,
+                c.ParentCategoryId,
+                c.DisplayOrder,
+                c.IsActive,
+                c.ProductCategories.Count(pc => !pc.Product.IsDeleted)))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success<IReadOnlyList<CategoryDto>>(categories);
+    }
+
+    public async Task<Result<IReadOnlyList<CategoryTreeDto>>> GetCategoryTreeAsync(CancellationToken cancellationToken = default)
+    {
+        var allActive = await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.DisplayOrder)
+            .ThenBy(c => c.Name)
+            .ToListAsync(cancellationToken);
+
+        var tree = BuildTree(allActive, null);
+        return Result.Success<IReadOnlyList<CategoryTreeDto>>(tree);
+    }
+
+    private static List<CategoryTreeDto> BuildTree(List<Category> allCategories, Guid? parentId)
+    {
+        return allCategories
+            .Where(c => c.ParentCategoryId == parentId)
+            .Select(c => new CategoryTreeDto(
+                c.Id,
+                c.Name,
+                c.Slug,
+                c.ImageUrl,
+                c.DisplayOrder,
+                BuildTree(allCategories, c.Id)))
+            .ToList();
+    }
+
+    public async Task<Result<CategoryDto>> GetCategoryByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var category = await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => new CategoryDto(
+                c.Id,
+                c.Name,
+                c.Slug,
+                c.Description,
+                c.ImageUrl,
+                c.ParentCategoryId,
+                c.DisplayOrder,
+                c.IsActive,
+                c.ProductCategories.Count(pc => !pc.Product.IsDeleted)))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (category is null)
+        {
+            return Error.NotFound("Category.NotFound", $"Category with id '{id}' was not found.");
+        }
+
+        return Result<CategoryDto>.Success(category);
+    }
+
+    public async Task<Result<CategoryDto>> GetCategoryBySlugAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = slug.Trim().ToLowerInvariant();
+        var category = await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.Slug == normalizedSlug)
+            .Select(c => new CategoryDto(
+                c.Id,
+                c.Name,
+                c.Slug,
+                c.Description,
+                c.ImageUrl,
+                c.ParentCategoryId,
+                c.DisplayOrder,
+                c.IsActive,
+                c.ProductCategories.Count(pc => !pc.Product.IsDeleted)))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (category is null)
+        {
+            return Error.NotFound("Category.NotFound", $"Category with slug '{slug}' was not found.");
+        }
+
+        return Result<CategoryDto>.Success(category);
+    }
+
+    public async Task<Result<CategoryDto>> CreateCategoryAsync(CreateCategoryRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
+        var exists = await _context.Categories.AnyAsync(c => c.Slug == normalizedSlug, cancellationToken);
+        if (exists)
+        {
+            return Error.Conflict("Category.DuplicateSlug", $"Category slug '{normalizedSlug}' is already in use.");
+        }
+
+        if (request.ParentCategoryId.HasValue)
+        {
+            var parentExists = await _context.Categories.AnyAsync(c => c.Id == request.ParentCategoryId.Value, cancellationToken);
+            if (!parentExists)
+            {
+                return Error.NotFound("Category.ParentNotFound", $"Parent category with id '{request.ParentCategoryId.Value}' was not found.");
+            }
+        }
+
+        var category = Category.Create(
+            request.Name,
+            request.Slug,
+            request.Description,
+            request.ImageUrl,
+            request.ParentCategoryId,
+            request.DisplayOrder);
+
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetCategoryByIdAsync(category.Id, cancellationToken);
+    }
+
+    public async Task<Result<CategoryDto>> UpdateCategoryAsync(Guid id, UpdateCategoryRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var category = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (category is null)
+        {
+            return Error.NotFound("Category.NotFound", $"Category with id '{id}' was not found.");
+        }
+
+        var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
+        var slugExists = await _context.Categories.AnyAsync(c => c.Slug == normalizedSlug && c.Id != id, cancellationToken);
+        if (slugExists)
+        {
+            return Error.Conflict("Category.DuplicateSlug", $"Category slug '{normalizedSlug}' is already in use.");
+        }
+
+        if (request.ParentCategoryId.HasValue)
+        {
+            if (request.ParentCategoryId.Value == id)
+            {
+                return Error.Validation("Category.SelfParent", "A category cannot be its own parent.");
+            }
+
+            var parentExists = await _context.Categories.AnyAsync(c => c.Id == request.ParentCategoryId.Value, cancellationToken);
+            if (!parentExists)
+            {
+                return Error.NotFound("Category.ParentNotFound", $"Parent category with id '{request.ParentCategoryId.Value}' was not found.");
+            }
+        }
+
+        category.Update(
+            request.Name,
+            request.Slug,
+            request.Description,
+            request.ImageUrl,
+            request.ParentCategoryId,
+            request.DisplayOrder);
+
+        category.SetActive(request.IsActive);
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return await GetCategoryByIdAsync(category.Id, cancellationToken);
+    }
+
+    public async Task<Result> DeleteCategoryAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var category = await _context.Categories
+            .Include(c => c.SubCategories)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+        if (category is null)
+        {
+            return Error.NotFound("Category.NotFound", $"Category with id '{id}' was not found.");
+        }
+
+        if (category.SubCategories.Any(sc => !sc.IsDeleted))
+        {
+            return Error.Validation("Category.HasSubcategories", "Cannot delete category that contains subcategories.");
+        }
+
+        _context.Categories.Remove(category);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public class BrandService : IBrandService
+{
+    private readonly ShopDbContext _context;
+
+    public BrandService(ShopDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<Result<IReadOnlyList<BrandDto>>> GetAllBrandsAsync(bool includeInactive = false, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Brands.AsNoTracking();
+        if (!includeInactive)
+        {
+            query = query.Where(b => b.IsActive);
+        }
+
+        var brands = await query
+            .OrderBy(b => b.Name)
+            .Select(b => new BrandDto(
+                b.Id,
+                b.Name,
+                b.Slug,
+                b.Description,
+                b.LogoUrl,
+                b.WebsiteUrl,
+                b.IsActive,
+                _context.Products.Count(p => p.BrandId == b.Id && !p.IsDeleted)))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success<IReadOnlyList<BrandDto>>(brands);
+    }
+
+    public async Task<Result<BrandDto>> GetBrandByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var brand = await _context.Brands
+            .AsNoTracking()
+            .Where(b => b.Id == id)
+            .Select(b => new BrandDto(
+                b.Id,
+                b.Name,
+                b.Slug,
+                b.Description,
+                b.LogoUrl,
+                b.WebsiteUrl,
+                b.IsActive,
+                _context.Products.Count(p => p.BrandId == b.Id && !p.IsDeleted)))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (brand is null)
+        {
+            return Error.NotFound("Brand.NotFound", $"Brand with id '{id}' was not found.");
+        }
+
+        return Result<BrandDto>.Success(brand);
+    }
+
+    public async Task<Result<BrandDto>> GetBrandBySlugAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = slug.Trim().ToLowerInvariant();
+        var brand = await _context.Brands
+            .AsNoTracking()
+            .Where(b => b.Slug == normalizedSlug)
+            .Select(b => new BrandDto(
+                b.Id,
+                b.Name,
+                b.Slug,
+                b.Description,
+                b.LogoUrl,
+                b.WebsiteUrl,
+                b.IsActive,
+                _context.Products.Count(p => p.BrandId == b.Id && !p.IsDeleted)))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (brand is null)
+        {
+            return Error.NotFound("Brand.NotFound", $"Brand with slug '{slug}' was not found.");
+        }
+
+        return Result<BrandDto>.Success(brand);
+    }
+
+    public async Task<Result<BrandDto>> CreateBrandAsync(CreateBrandRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
+        var exists = await _context.Brands.AnyAsync(b => b.Slug == normalizedSlug, cancellationToken);
+        if (exists)
+        {
+            return Error.Conflict("Brand.DuplicateSlug", $"Brand slug '{normalizedSlug}' is already in use.");
+        }
+
+        var brand = Brand.Create(
+            request.Name,
+            request.Slug,
+            request.Description,
+            request.LogoUrl,
+            request.WebsiteUrl);
+
+        _context.Brands.Add(brand);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetBrandByIdAsync(brand.Id, cancellationToken);
+    }
+
+    public async Task<Result<BrandDto>> UpdateBrandAsync(Guid id, UpdateBrandRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var brand = await _context.Brands.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+        if (brand is null)
+        {
+            return Error.NotFound("Brand.NotFound", $"Brand with id '{id}' was not found.");
+        }
+
+        var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
+        var slugExists = await _context.Brands.AnyAsync(b => b.Slug == normalizedSlug && b.Id != id, cancellationToken);
+        if (slugExists)
+        {
+            return Error.Conflict("Brand.DuplicateSlug", $"Brand slug '{normalizedSlug}' is already in use.");
+        }
+
+        brand.Update(
+            request.Name,
+            request.Slug,
+            request.Description,
+            request.LogoUrl,
+            request.WebsiteUrl);
+
+        brand.SetActive(request.IsActive);
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return await GetBrandByIdAsync(brand.Id, cancellationToken);
+    }
+
+    public async Task<Result> DeleteBrandAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var brand = await _context.Brands.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+        if (brand is null)
+        {
+            return Error.NotFound("Brand.NotFound", $"Brand with id '{id}' was not found.");
+        }
+
+        _context.Brands.Remove(brand);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public class AttributeService : IAttributeService
+{
+    private readonly ShopDbContext _context;
+
+    public AttributeService(ShopDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<Result<IReadOnlyList<ProductAttributeDto>>> GetAllAttributesAsync(CancellationToken cancellationToken = default)
+    {
+        var attributes = await _context.ProductAttributes
+            .AsNoTracking()
+            .Include(pa => pa.Values)
+            .OrderBy(pa => pa.Name)
+            .Select(pa => new ProductAttributeDto(
+                pa.Id,
+                pa.Name,
+                pa.DisplayName,
+                pa.Values.OrderBy(v => v.DisplayOrder).Select(v => new AttributeValueDto(v.Id, v.Value, v.DisplayOrder)).ToList()))
+            .ToListAsync(cancellationToken);
+
+        return Result.Success<IReadOnlyList<ProductAttributeDto>>(attributes);
+    }
+
+    public async Task<Result<ProductAttributeDto>> GetAttributeByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var attribute = await _context.ProductAttributes
+            .AsNoTracking()
+            .Include(pa => pa.Values)
+            .Where(pa => pa.Id == id)
+            .Select(pa => new ProductAttributeDto(
+                pa.Id,
+                pa.Name,
+                pa.DisplayName,
+                pa.Values.OrderBy(v => v.DisplayOrder).Select(v => new AttributeValueDto(v.Id, v.Value, v.DisplayOrder)).ToList()))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (attribute is null)
+        {
+            return Error.NotFound("Attribute.NotFound", $"Attribute with id '{id}' was not found.");
+        }
+
+        return Result<ProductAttributeDto>.Success(attribute);
+    }
+
+    public async Task<Result<ProductAttributeDto>> CreateAttributeAsync(CreateAttributeRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var exists = await _context.ProductAttributes.AnyAsync(pa => pa.Name.ToLower() == request.Name.Trim().ToLower(), cancellationToken);
+        if (exists)
+        {
+            return Error.Conflict("Attribute.DuplicateName", $"Attribute name '{request.Name}' already exists.");
+        }
+
+        var attribute = ProductAttribute.Create(request.Name, request.DisplayName);
+        if (request.InitialValues is not null)
+        {
+            var order = 0;
+            foreach (var val in request.InitialValues)
+            {
+                attribute.AddValue(val, order++);
+            }
+        }
+
+        _context.ProductAttributes.Add(attribute);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetAttributeByIdAsync(attribute.Id, cancellationToken);
+    }
+
+    public async Task<Result<AttributeValueDto>> AddAttributeValueAsync(Guid attributeId, string value, int displayOrder = 0, CancellationToken cancellationToken = default)
+    {
+        var attribute = await _context.ProductAttributes
+            .Include(pa => pa.Values)
+            .FirstOrDefaultAsync(pa => pa.Id == attributeId, cancellationToken);
+
+        if (attribute is null)
+        {
+            return Error.NotFound("Attribute.NotFound", $"Attribute with id '{attributeId}' was not found.");
+        }
+
+        var attrValue = attribute.AddValue(value, displayOrder);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<AttributeValueDto>.Success(new AttributeValueDto(attrValue.Id, attrValue.Value, attrValue.DisplayOrder));
+    }
+
+    public async Task<Result> DeleteAttributeValueAsync(Guid attributeId, Guid valueId, CancellationToken cancellationToken = default)
+    {
+        var attribute = await _context.ProductAttributes
+            .Include(pa => pa.Values)
+            .FirstOrDefaultAsync(pa => pa.Id == attributeId, cancellationToken);
+
+        if (attribute is null)
+        {
+            return Error.NotFound("Attribute.NotFound", $"Attribute with id '{attributeId}' was not found.");
+        }
+
+        attribute.RemoveValue(valueId);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result> DeleteAttributeAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var attribute = await _context.ProductAttributes.FirstOrDefaultAsync(pa => pa.Id == id, cancellationToken);
+        if (attribute is null)
+        {
+            return Error.NotFound("Attribute.NotFound", $"Attribute with id '{id}' was not found.");
+        }
+
+        _context.ProductAttributes.Remove(attribute);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public class CatalogService : ICatalogService
+{
+    private readonly ShopDbContext _context;
+    private readonly IFileStorageService _fileStorageService;
+
+    public CatalogService(ShopDbContext context, IFileStorageService fileStorageService)
+    {
+        _context = context;
+        _fileStorageService = fileStorageService;
+    }
+
+    public async Task<Result<PagedList<ProductSummaryDto>>> GetStorefrontProductsAsync(ProductQueryFilter filter, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Products
+            .AsNoTracking()
+            .Where(p => p.Status == ProductStatus.Published);
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var search = filter.Search.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(search) || (p.ShortDescription != null && p.ShortDescription.ToLower().Contains(search)));
+        }
+
+        if (filter.CategoryId.HasValue)
+        {
+            var categoryIds = await GetCategoryWithDescendantsIdsAsync(filter.CategoryId.Value, cancellationToken);
+            query = query.Where(p => p.ProductCategories.Any(pc => categoryIds.Contains(pc.CategoryId)));
+        }
+        else if (!string.IsNullOrWhiteSpace(filter.CategorySlug))
+        {
+            var normalizedSlug = filter.CategorySlug.Trim().ToLowerInvariant();
+            var category = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Slug == normalizedSlug, cancellationToken);
+            if (category is not null)
+            {
+                var categoryIds = await GetCategoryWithDescendantsIdsAsync(category.Id, cancellationToken);
+                query = query.Where(p => p.ProductCategories.Any(pc => categoryIds.Contains(pc.CategoryId)));
+            }
+            else
+            {
+                return Result<PagedList<ProductSummaryDto>>.Success(PagedList<ProductSummaryDto>.Empty(filter.PageNumber, filter.PageSize));
+            }
+        }
+
+        if (filter.BrandId.HasValue)
+        {
+            query = query.Where(p => p.BrandId == filter.BrandId.Value);
+        }
+
+        if (filter.MinPrice.HasValue)
+        {
+            query = query.Where(p => p.BasePrice >= filter.MinPrice.Value);
+        }
+
+        if (filter.MaxPrice.HasValue)
+        {
+            query = query.Where(p => p.BasePrice <= filter.MaxPrice.Value);
+        }
+
+        if (filter.IsFeatured.HasValue)
+        {
+            query = query.Where(p => p.IsFeatured == filter.IsFeatured.Value);
+        }
+
+        // Sorting
+        query = filter.SortBy?.ToLowerInvariant() switch
+        {
+            "price_asc" => query.OrderBy(p => p.BasePrice),
+            "price_desc" => query.OrderByDescending(p => p.BasePrice),
+            "name" => query.OrderBy(p => p.Name),
+            _ => query.OrderByDescending(p => p.CreatedAtUtc)
+        };
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var pageNumber = Math.Max(1, filter.PageNumber);
+        var pageSize = Math.Clamp(filter.PageSize, 1, 100);
+
+        var items = await query
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(p => new ProductSummaryDto(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.BasePrice,
+                p.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault(),
+                p.Brand != null ? p.Brand.Name : null,
+                p.ProductCategories.Select(pc => pc.Category.Name).ToList(),
+                p.Status,
+                p.IsFeatured,
+                p.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return Result<PagedList<ProductSummaryDto>>.Success(new PagedList<ProductSummaryDto>(items, totalCount, pageNumber, pageSize));
+    }
+
+    public async Task<Result<ProductDetailDto>> GetStorefrontProductBySlugAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = slug.Trim().ToLowerInvariant();
+        var product = await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Brand)
+            .Include(p => p.ProductCategories).ThenInclude(pc => pc.Category)
+            .Include(p => p.Images)
+            .Include(p => p.Variants).ThenInclude(v => v.VariantAttributes).ThenInclude(va => va.AttributeValue).ThenInclude(av => av.Attribute)
+            .Include(p => p.Specifications)
+            .FirstOrDefaultAsync(p => p.Slug == normalizedSlug && p.Status == ProductStatus.Published, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with slug '{slug}' was not found.");
+        }
+
+        return Result<ProductDetailDto>.Success(MapToDetailDto(product));
+    }
+
+    public async Task<Result<PagedList<ProductSummaryDto>>> GetAdminProductsAsync(AdminProductQueryFilter filter, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Products.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var search = filter.Search.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(search) || p.Slug.ToLower().Contains(search));
+        }
+
+        if (filter.CategoryId.HasValue)
+        {
+            query = query.Where(p => p.ProductCategories.Any(pc => pc.CategoryId == filter.CategoryId.Value));
+        }
+
+        if (filter.BrandId.HasValue)
+        {
+            query = query.Where(p => p.BrandId == filter.BrandId.Value);
+        }
+
+        if (filter.Status.HasValue)
+        {
+            query = query.Where(p => p.Status == filter.Status.Value);
+        }
+
+        query = query.OrderByDescending(p => p.CreatedAtUtc);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var pageNumber = Math.Max(1, filter.PageNumber);
+        var pageSize = Math.Clamp(filter.PageSize, 1, 100);
+
+        var items = await query
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(p => new ProductSummaryDto(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.BasePrice,
+                p.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault(),
+                p.Brand != null ? p.Brand.Name : null,
+                p.ProductCategories.Select(pc => pc.Category.Name).ToList(),
+                p.Status,
+                p.IsFeatured,
+                p.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return Result<PagedList<ProductSummaryDto>>.Success(new PagedList<ProductSummaryDto>(items, totalCount, pageNumber, pageSize));
+    }
+
+    public async Task<Result<ProductDetailDto>> GetProductByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Brand)
+            .Include(p => p.ProductCategories).ThenInclude(pc => pc.Category)
+            .Include(p => p.Images)
+            .Include(p => p.Variants).ThenInclude(v => v.VariantAttributes).ThenInclude(va => va.AttributeValue).ThenInclude(av => av.Attribute)
+            .Include(p => p.Specifications)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{id}' was not found.");
+        }
+
+        return Result<ProductDetailDto>.Success(MapToDetailDto(product));
+    }
+
+    public async Task<Result<ProductDetailDto>> CreateProductAsync(CreateProductRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
+        var exists = await _context.Products.AnyAsync(p => p.Slug == normalizedSlug, cancellationToken);
+        if (exists)
+        {
+            return Error.Conflict("Product.DuplicateSlug", $"Product slug '{normalizedSlug}' is already in use.");
+        }
+
+        if (request.BrandId.HasValue)
+        {
+            var brandExists = await _context.Brands.AnyAsync(b => b.Id == request.BrandId.Value, cancellationToken);
+            if (!brandExists)
+            {
+                return Error.NotFound("Brand.NotFound", $"Brand with id '{request.BrandId.Value}' was not found.");
+            }
+        }
+
+        var product = Product.Create(
+            request.Name,
+            request.Slug,
+            request.BasePrice,
+            request.ShortDescription,
+            request.FullDescription,
+            request.BrandId,
+            request.IsFeatured,
+            request.MetaTitle,
+            request.MetaDescription);
+
+        if (request.CategoryIds is not null && request.CategoryIds.Count > 0)
+        {
+            foreach (var catId in request.CategoryIds.Distinct())
+            {
+                var isPrimary = request.PrimaryCategoryId.HasValue && request.PrimaryCategoryId.Value == catId;
+                product.AddCategory(catId, isPrimary);
+            }
+        }
+
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetProductByIdAsync(product.Id, cancellationToken);
+    }
+
+    public async Task<Result<ProductDetailDto>> UpdateProductAsync(Guid id, UpdateProductRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.ProductCategories)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{id}' was not found.");
+        }
+
+        var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
+        var exists = await _context.Products.AnyAsync(p => p.Slug == normalizedSlug && p.Id != id, cancellationToken);
+        if (exists)
+        {
+            return Error.Conflict("Product.DuplicateSlug", $"Product slug '{normalizedSlug}' is already in use.");
+        }
+
+        if (request.BrandId.HasValue)
+        {
+            var brandExists = await _context.Brands.AnyAsync(b => b.Id == request.BrandId.Value, cancellationToken);
+            if (!brandExists)
+            {
+                return Error.NotFound("Brand.NotFound", $"Brand with id '{request.BrandId.Value}' was not found.");
+            }
+        }
+
+        product.UpdateDetails(
+            request.Name,
+            request.Slug,
+            request.BasePrice,
+            request.ShortDescription,
+            request.FullDescription,
+            request.BrandId,
+            request.IsFeatured,
+            request.MetaTitle,
+            request.MetaDescription,
+            request.MetaKeywords);
+
+        if (request.CategoryIds is not null)
+        {
+            var categoryTuples = request.CategoryIds.Distinct().Select(cid => (cid, request.PrimaryCategoryId == cid));
+            product.SyncCategories(categoryTuples);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return await GetProductByIdAsync(product.Id, cancellationToken);
+    }
+
+    public async Task<Result> DeleteProductAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{id}' was not found.");
+        }
+
+        _context.Products.Remove(product);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result> SetProductStatusAsync(Guid id, ProductStatus status, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{id}' was not found.");
+        }
+
+        product.SetStatus(status);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result<ProductVariantDto>> AddVariantAsync(Guid productId, CreateVariantRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Variants).ThenInclude(v => v.VariantAttributes)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        var normalizedSku = request.Sku.Trim().ToUpperInvariant();
+        var skuExists = await _context.ProductVariants.AnyAsync(v => v.Sku == normalizedSku, cancellationToken);
+        if (skuExists)
+        {
+            return Error.Conflict("Variant.DuplicateSku", $"SKU '{normalizedSku}' is already registered.");
+        }
+
+        var variant = product.AddVariant(
+            request.Sku,
+            request.Price,
+            request.CompareAtPrice,
+            request.CostPrice,
+            request.WeightKg);
+
+        if (request.AttributeValueIds is not null)
+        {
+            foreach (var attrValId in request.AttributeValueIds)
+            {
+                variant.AddAttributeValue(attrValId);
+            }
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // Fetch saved variant with nav properties
+        var savedVariant = await _context.ProductVariants
+            .AsNoTracking()
+            .Include(v => v.VariantAttributes).ThenInclude(va => va.AttributeValue).ThenInclude(av => av.Attribute)
+            .FirstAsync(v => v.Id == variant.Id, cancellationToken);
+
+        return Result<ProductVariantDto>.Success(MapToVariantDto(savedVariant));
+    }
+
+    public async Task<Result<ProductVariantDto>> UpdateVariantAsync(Guid productId, Guid variantId, UpdateVariantRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Variants).ThenInclude(v => v.VariantAttributes)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        var variant = product.Variants.FirstOrDefault(v => v.Id == variantId);
+        if (variant is null)
+        {
+            return Error.NotFound("Variant.NotFound", $"Variant with id '{variantId}' was not found on this product.");
+        }
+
+        var normalizedSku = request.Sku.Trim().ToUpperInvariant();
+        var skuExists = await _context.ProductVariants.AnyAsync(v => v.Sku == normalizedSku && v.Id != variantId, cancellationToken);
+        if (skuExists)
+        {
+            return Error.Conflict("Variant.DuplicateSku", $"SKU '{normalizedSku}' is already registered.");
+        }
+
+        variant.Update(request.Sku, request.Price, request.CompareAtPrice, request.CostPrice, request.WeightKg);
+        variant.SetActive(request.IsActive);
+
+        if (request.AttributeValueIds is not null)
+        {
+            variant.SyncAttributes(request.AttributeValueIds);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var savedVariant = await _context.ProductVariants
+            .AsNoTracking()
+            .Include(v => v.VariantAttributes).ThenInclude(va => va.AttributeValue).ThenInclude(av => av.Attribute)
+            .FirstAsync(v => v.Id == variant.Id, cancellationToken);
+
+        return Result<ProductVariantDto>.Success(MapToVariantDto(savedVariant));
+    }
+
+    public async Task<Result> DeleteVariantAsync(Guid productId, Guid variantId, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Variants)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        product.RemoveVariant(variantId);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result<ProductImageDto>> AddProductImageAsync(Guid productId, Stream stream, string fileName, string contentType, string? altText = null, bool isMain = false, int displayOrder = 0, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        var url = await _fileStorageService.UploadAsync(stream, fileName, contentType, cancellationToken);
+        var image = product.AddImage(url, altText, isMain, displayOrder);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<ProductImageDto>.Success(new ProductImageDto(image.Id, image.Url, image.AltText, image.IsMain, image.DisplayOrder));
+    }
+
+    public async Task<Result> SetMainImageAsync(Guid productId, Guid imageId, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        product.SetMainImage(imageId);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result> DeleteProductImageAsync(Guid productId, Guid imageId, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        var image = product.Images.FirstOrDefault(i => i.Id == imageId);
+        if (image is not null)
+        {
+            await _fileStorageService.DeleteAsync(image.Url, cancellationToken);
+            product.RemoveImage(imageId);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<Result> SyncProductSpecificationsAsync(Guid productId, List<SpecificationItemDto> specifications, CancellationToken cancellationToken = default)
+    {
+        var product = await _context.Products
+            .Include(p => p.Specifications)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+
+        if (product is null)
+        {
+            return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        var specs = specifications.Select(s => (s.Group, s.Name, s.Value, s.DisplayOrder));
+        product.SyncSpecifications(specs);
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    #region Helper Methods
+    private async Task<List<Guid>> GetCategoryWithDescendantsIdsAsync(Guid rootCategoryId, CancellationToken cancellationToken)
+    {
+        var result = new List<Guid> { rootCategoryId };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(rootCategoryId);
+
+        var allChildCategories = await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.ParentCategoryId != null)
+            .Select(c => new { c.Id, ParentId = c.ParentCategoryId!.Value })
+            .ToListAsync(cancellationToken);
+
+        while (queue.Count > 0)
+        {
+            var currentId = queue.Dequeue();
+            var children = allChildCategories.Where(c => c.ParentId == currentId).Select(c => c.Id);
+            foreach (var childId in children)
+            {
+                if (!result.Contains(childId))
+                {
+                    result.Add(childId);
+                    queue.Enqueue(childId);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static ProductDetailDto MapToDetailDto(Product product)
+    {
+        return new ProductDetailDto(
+            product.Id,
+            product.Name,
+            product.Slug,
+            product.ShortDescription,
+            product.FullDescription,
+            product.BasePrice,
+            product.Status,
+            product.BrandId,
+            product.Brand?.Name,
+            product.IsFeatured,
+            product.MetaTitle,
+            product.MetaDescription,
+            product.MetaKeywords,
+            product.ProductCategories.Select(pc => new ProductCategoryDto(
+                pc.CategoryId,
+                pc.Category.Name,
+                pc.Category.Slug,
+                pc.IsPrimary)).ToList(),
+            product.Variants.Select(MapToVariantDto).ToList(),
+            product.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => new ProductImageDto(
+                i.Id,
+                i.Url,
+                i.AltText,
+                i.IsMain,
+                i.DisplayOrder)).ToList(),
+            product.Specifications.OrderBy(s => s.DisplayOrder).Select(s => new ProductSpecificationDto(
+                s.Id,
+                s.Group,
+                s.Name,
+                s.Value,
+                s.DisplayOrder)).ToList(),
+            product.CreatedAtUtc);
+    }
+
+    private static ProductVariantDto MapToVariantDto(ProductVariant variant)
+    {
+        return new ProductVariantDto(
+            variant.Id,
+            variant.Sku,
+            variant.Price,
+            variant.CompareAtPrice,
+            variant.CostPrice,
+            variant.WeightKg,
+            variant.IsActive,
+            variant.VariantAttributes.Select(va => new VariantAttributeValueDto(
+                va.AttributeValue.AttributeId,
+                va.AttributeValue.Attribute.Name,
+                va.AttributeValueId,
+                va.AttributeValue.Value)).ToList());
+    }
+    #endregion
+}

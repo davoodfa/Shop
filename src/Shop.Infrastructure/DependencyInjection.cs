@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Shop.Application.Common;
+using Shop.Application.Modules.Catalog;
 using Shop.Application.Modules.Identity;
 using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
@@ -105,6 +106,13 @@ public static class DependencyInjection
         services.AddScoped<IRoleManagementService, RoleManagementService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
+
+        // 6. Storage & Catalog Services
+        services.AddScoped<IFileStorageService, LocalStorageService>();
+        services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<IBrandService, BrandService>();
+        services.AddScoped<IAttributeService, AttributeService>();
+        services.AddScoped<Shop.Application.Modules.Catalog.ICatalogService, CatalogService>();
 
         return services;
     }
