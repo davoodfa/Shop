@@ -1,0 +1,267 @@
+using Microsoft.EntityFrameworkCore;
+using Shop.Application.Common;
+using Shop.Application.Modules.Inventory;
+using Shop.Application.Modules.Orders;
+using Shop.Domain.Modules.Inventory;
+using Shop.Domain.Modules.Orders;
+using Shop.Infrastructure.Persistence;
+
+namespace Shop.Infrastructure.Services;
+
+public class OrderService : IOrderService
+{
+    private readonly ShopDbContext _context;
+    private readonly IInventoryService _inventoryService;
+    private readonly ICurrentUserService _currentUserService;
+
+    public OrderService(
+        ShopDbContext context,
+        IInventoryService inventoryService,
+        ICurrentUserService currentUserService)
+    {
+        _context = context;
+        _inventoryService = inventoryService;
+        _currentUserService = currentUserService;
+    }
+
+    public async Task<Result<PagedList<OrderSummaryDto>>> GetOrdersAsync(OrderQueryFilter filter, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Orders.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var search = filter.Search.Trim().ToLower();
+            query = query.Where(o => o.OrderNumber.ToLower().Contains(search) || o.CustomerEmail.ToLower().Contains(search));
+        }
+
+        if (filter.Status.HasValue)
+        {
+            query = query.Where(o => o.Status == filter.Status.Value);
+        }
+
+        if (filter.FromDateUtc.HasValue)
+        {
+            query = query.Where(o => o.CreatedAtUtc >= filter.FromDateUtc.Value);
+        }
+
+        if (filter.ToDateUtc.HasValue)
+        {
+            query = query.Where(o => o.CreatedAtUtc <= filter.ToDateUtc.Value);
+        }
+
+        query = query.OrderByDescending(o => o.CreatedAtUtc);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var pageNumber = Math.Max(1, filter.PageNumber);
+        var pageSize = Math.Clamp(filter.PageSize, 1, 100);
+
+        var items = await query
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(o => new OrderSummaryDto(
+                o.Id,
+                o.OrderNumber,
+                o.CustomerEmail,
+                o.Status,
+                o.TotalAmount,
+                o.Currency,
+                o.Items.Sum(i => i.Quantity),
+                o.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return Result<PagedList<OrderSummaryDto>>.Success(new PagedList<OrderSummaryDto>(items, totalCount, pageNumber, pageSize));
+    }
+
+    public async Task<Result<PagedList<OrderSummaryDto>>> GetCustomerOrdersAsync(Guid customerId, int pageNumber = 1, int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Orders
+            .AsNoTracking()
+            .Where(o => o.CustomerId == customerId)
+            .OrderByDescending(o => o.CreatedAtUtc);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        pageNumber = Math.Max(1, pageNumber);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var items = await query
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(o => new OrderSummaryDto(
+                o.Id,
+                o.OrderNumber,
+                o.CustomerEmail,
+                o.Status,
+                o.TotalAmount,
+                o.Currency,
+                o.Items.Sum(i => i.Quantity),
+                o.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return Result<PagedList<OrderSummaryDto>>.Success(new PagedList<OrderSummaryDto>(items, totalCount, pageNumber, pageSize));
+    }
+
+    public async Task<Result<OrderDetailDto>> GetOrderByIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await _context.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.StatusHistory)
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+        if (order is null)
+        {
+            return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
+        }
+
+        return Result<OrderDetailDto>.Success(MapToDetailDto(order));
+    }
+
+    public async Task<Result<OrderDetailDto>> GetOrderByNumberAsync(string orderNumber, CancellationToken cancellationToken = default)
+    {
+        var normalized = orderNumber.Trim().ToUpperInvariant();
+        var order = await _context.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.StatusHistory)
+            .FirstOrDefaultAsync(o => o.OrderNumber == normalized, cancellationToken);
+
+        if (order is null)
+        {
+            return Error.NotFound("Order.NotFound", $"Order '{orderNumber}' was not found.");
+        }
+
+        return Result<OrderDetailDto>.Success(MapToDetailDto(order));
+    }
+
+    public async Task<Result> CancelOrderAsync(Guid orderId, CancelOrderRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var order = await _context.Orders
+            .Include(o => o.Items)
+            .Include(o => o.StatusHistory)
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+        if (order is null)
+        {
+            return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
+        }
+
+        var currentUserId = _currentUserService.UserId?.ToString();
+        order.Cancel(request.Reason, currentUserId);
+
+        // Sync with Inventory: Release any active stock reservations for this order
+        var orderRefId = order.Id.ToString();
+        var reservations = await _context.StockReservations
+            .Where(r => r.ReferenceType == "Order" && r.ReferenceId == orderRefId && r.Status == StockReservationStatus.Active)
+            .ToListAsync(cancellationToken);
+
+        foreach (var res in reservations)
+        {
+            await _inventoryService.ReleaseReservationAsync(res.Id, cancellationToken);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result> UpdateOrderStatusAsync(Guid orderId, OrderStatus newStatus, string? comment = null, CancellationToken cancellationToken = default)
+    {
+        var order = await _context.Orders
+            .Include(o => o.Items)
+            .Include(o => o.StatusHistory)
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+        if (order is null)
+        {
+            return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
+        }
+
+        var currentUserId = _currentUserService.UserId?.ToString();
+        order.ChangeStatus(newStatus, comment, currentUserId);
+
+        // Synchronize inventory reservations:
+        var orderRefId = order.Id.ToString();
+        if (newStatus == OrderStatus.PaymentConfirmed || newStatus == OrderStatus.Processing)
+        {
+            // Commit reservations to permanent deductions
+            var reservations = await _context.StockReservations
+                .Where(r => r.ReferenceType == "Order" && r.ReferenceId == orderRefId && r.Status == StockReservationStatus.Active)
+                .ToListAsync(cancellationToken);
+
+            foreach (var res in reservations)
+            {
+                await _inventoryService.CommitReservationAsync(res.Id, cancellationToken);
+            }
+        }
+        else if (newStatus == OrderStatus.Cancelled)
+        {
+            // Release reservations
+            var reservations = await _context.StockReservations
+                .Where(r => r.ReferenceType == "Order" && r.ReferenceId == orderRefId && r.Status == StockReservationStatus.Active)
+                .ToListAsync(cancellationToken);
+
+            foreach (var res in reservations)
+            {
+                await _inventoryService.ReleaseReservationAsync(res.Id, cancellationToken);
+            }
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    private static OrderDetailDto MapToDetailDto(Order order)
+    {
+        return new OrderDetailDto(
+            Id: order.Id,
+            OrderNumber: order.OrderNumber,
+            CustomerId: order.CustomerId,
+            CustomerEmail: order.CustomerEmail,
+            CustomerPhone: order.CustomerPhone,
+            Status: order.Status,
+            ShippingAddress: new AddressDto(
+                order.ShippingAddress.FullName,
+                order.ShippingAddress.StreetLine1,
+                order.ShippingAddress.City,
+                order.ShippingAddress.PostalCode,
+                order.ShippingAddress.Country,
+                order.ShippingAddress.PhoneNumber,
+                order.ShippingAddress.StreetLine2,
+                order.ShippingAddress.StateOrProvince),
+            BillingAddress: order.BillingAddress is not null ? new AddressDto(
+                order.BillingAddress.FullName,
+                order.BillingAddress.StreetLine1,
+                order.BillingAddress.City,
+                order.BillingAddress.PostalCode,
+                order.BillingAddress.Country,
+                order.BillingAddress.PhoneNumber,
+                order.BillingAddress.StreetLine2,
+                order.BillingAddress.StateOrProvince) : null,
+            ShippingMethodName: order.ShippingMethodName,
+            ShippingFee: order.ShippingFee,
+            Subtotal: order.Subtotal,
+            DiscountAmount: order.DiscountAmount,
+            CouponCode: order.CouponCode,
+            TaxAmount: order.TaxAmount,
+            TotalAmount: order.TotalAmount,
+            Currency: order.Currency,
+            Notes: order.Notes,
+            CreatedAtUtc: order.CreatedAtUtc,
+            Items: order.Items.Select(i => new OrderItemDto(
+                i.Id,
+                i.ProductVariantId,
+                i.ProductId,
+                i.ProductName,
+                i.VariantSku,
+                i.UnitPrice,
+                i.DiscountAmount,
+                i.Quantity,
+                i.TotalPrice)).ToList(),
+            StatusHistory: order.StatusHistory.OrderBy(h => h.CreatedAtUtc).Select(h => new OrderStatusHistoryDto(
+                h.Id,
+                h.PreviousStatus,
+                h.NewStatus,
+                h.Comment,
+                h.CreatedAtUtc,
+                h.CreatedBy)).ToList());
+    }
+}

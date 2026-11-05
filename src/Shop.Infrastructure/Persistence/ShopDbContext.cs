@@ -50,6 +50,21 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Inventory.StockLedgerEntry> StockLedgerEntries => Set<Shop.Domain.Modules.Inventory.StockLedgerEntry>();
     public DbSet<Shop.Domain.Modules.Inventory.StockMovement> StockMovements => Set<Shop.Domain.Modules.Inventory.StockMovement>();
 
+    // Cart Module
+    public DbSet<Shop.Domain.Modules.Cart.Cart> Carts => Set<Shop.Domain.Modules.Cart.Cart>();
+    public DbSet<Shop.Domain.Modules.Cart.CartItem> CartItems => Set<Shop.Domain.Modules.Cart.CartItem>();
+
+    // Promotions Module
+    public DbSet<Shop.Domain.Modules.Promotions.Coupon> Coupons => Set<Shop.Domain.Modules.Promotions.Coupon>();
+
+    // Shipping Module
+    public DbSet<Shop.Domain.Modules.Shipping.ShippingMethod> ShippingMethods => Set<Shop.Domain.Modules.Shipping.ShippingMethod>();
+
+    // Orders Module
+    public DbSet<Shop.Domain.Modules.Orders.Order> Orders => Set<Shop.Domain.Modules.Orders.Order>();
+    public DbSet<Shop.Domain.Modules.Orders.OrderItem> OrderItems => Set<Shop.Domain.Modules.Orders.OrderItem>();
+    public DbSet<Shop.Domain.Modules.Orders.OrderStatusHistory> OrderStatusHistories => Set<Shop.Domain.Modules.Orders.OrderStatusHistory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

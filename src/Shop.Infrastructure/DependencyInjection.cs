@@ -8,10 +8,15 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Shop.Application.Common;
+using Shop.Application.Modules.Cart;
 using Shop.Application.Modules.Catalog;
+using Shop.Application.Modules.Checkout;
 using Shop.Application.Modules.Identity;
 using Shop.Application.Modules.Inventory;
+using Shop.Application.Modules.Orders;
 using Shop.Application.Modules.Pricing;
+using Shop.Application.Modules.Promotions;
+using Shop.Application.Modules.Shipping;
 using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
 using Shop.Infrastructure.Services;
@@ -119,6 +124,13 @@ public static class DependencyInjection
         // 7. Pricing & Inventory Services
         services.AddScoped<IPricingService, PricingService>();
         services.AddScoped<IInventoryService, InventoryService>();
+
+        // 8. Purchase System: Cart, Promotions, Shipping, Orders, Checkout
+        services.AddScoped<IPromotionService, PromotionService>();
+        services.AddScoped<IShippingService, ShippingService>();
+        services.AddScoped<ICartService, CartService>();
+        services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<ICheckoutService, CheckoutService>();
 
         return services;
     }

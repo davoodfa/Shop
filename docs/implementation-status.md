@@ -1,12 +1,12 @@
 # Implementation Status
 
-Last updated: Phase 5 (Pricing & Inventory Modules Complete with Concurrency-Safe Stock & Financial Accuracy)
+Last updated: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules Complete with Idempotent Checkout, Inventory Synchronization & Backend Price Authority)
 
 ## Current Status Overview
-- **Phase**: Phase 5 (Pricing & Inventory Modules) - **COMPLETE**
-- **Overall Solution Health**: 53 Tests Passing (32 Unit, 21 Integration), 0 Failures, 0 Warnings
+- **Phase**: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules) - **COMPLETE**
+- **Overall Solution Health**: 69 Tests Passing (46 Unit, 23 Integration), 0 Failures, 0 Warnings
 - **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server
-- **Next Phase**: Phase 6 (Cart & Checkout Modules)
+- **Next Phase**: Phase 7 (Payments & Gateway Integration)
 
 ---
 
@@ -51,6 +51,7 @@ Last updated: Phase 5 (Pricing & Inventory Modules Complete with Concurrency-Saf
   - `AddIdentityFeatures`
   - `AddCatalogModule`
   - `AddPricingAndInventoryModules`
+  - `AddPurchaseAndOrderSystem`
 
 ### Phase 3: Identity, Access Management & Security System
 - [x] **Registration**: Validated customer registration with BCrypt hashing and email confirmation token generation.
@@ -130,21 +131,45 @@ Last updated: Phase 5 (Pricing & Inventory Modules Complete with Concurrency-Saf
   - **Stock Reservations**: `StockReservation` with status (`Active`, `Committed`, `Released`, `Expired`) and configurable expiry time.
   - **Immutable Stock Ledger**: `StockLedgerEntry` recording every physical movement, adjustment, receipt, reservation, and release with running balances (`QuantityOnHandAfter`, `QuantityReservedAfter`, `QuantityAvailableAfter`).
   - **Stock Movements**: Inter-warehouse transfers (`StockMovement`) tracking dispatch, transit, completion, and cancellation.
+
+### Phase 6: Cart, Checkout, Shipping, Promotions & Orders Modules
+- [x] **Cart Module**:
+  - `Cart` and `CartItem` aggregates supporting guest and registered customer carts.
+  - Cart operations: Add item, update quantity, remove item, apply coupon, remove coupon, clear cart.
+  - Guest to customer cart merger (`MergeWith`) upon customer authentication.
+  - Client prices are ignored; prices and stock availability are always dynamically resolved via `IPricingService` and `IInventoryService`.
+- [x] **Promotions & Coupons**:
+  - `Coupon` aggregate supporting percentage discounts, fixed amount discounts, minimum order threshold, maximum discount capping, usage limits, and time windows.
+  - Usage tracking: `TimesUsed` tracking and validation upon checkout.
+- [x] **Shipping Module**:
+  - `ShippingMethod` aggregate with base cost, estimated delivery days, active toggle, and free shipping threshold (`FreeAboveSubtotal`).
+  - `Address` ValueObject with complete immutability and equality semantics.
+- [x] **Orders Module**:
+  - `Order` Aggregate Root with immutable snapshot items (`OrderItem`), sequential human-readable `OrderNumber` (`ORD-yyyyMMdd-XXXX`), and audit state history (`OrderStatusHistory`).
+  - Lifecycle state machine: `PendingPayment` -> `PaymentConfirmed` -> `Processing` -> `Shipped` -> `Delivered`, plus `Cancelled` and `Refunded`.
+  - Invariant rules: Delivered and Shipped orders cannot be directly cancelled.
+- [x] **Checkout Module & Critical Business Rules**:
+  - **Price Security**: Client prices are strictly forbidden in requests; `CheckoutService` recalculates all variant base prices, scheduled discounts, taxes, and shipping fees via backend services.
+  - **Stock Verification & Immediate Reservation**: Stock is validated prior to order placement and reserved atomically in `ShopDbContext` with `ReferenceType: "Order"`.
+  - **Idempotency Protection**: Unique index on `[IdempotencyKey] IS NOT NULL`; repeat submissions return the existing order without creating duplicate orders or double reservations.
+  - **Inventory Synchronization**:
+    - Moving order to `PaymentConfirmed` or `Processing` automatically commits stock reservations.
+    - Cancelling an order automatically releases reserved stock back to available stock in the inventory ledger.
+  - Automatic cart clearing upon successful order placement.
 - [x] **Automated Tests**:
-  - 12 new Unit Tests in `PricingDomainTests.cs` and `InventoryDomainTests.cs`.
-  - 6 new Integration Tests in `PricingEndpointsTests.cs` and `InventoryEndpointsTests.cs` (including concurrent reservation test under parallel load).
-  - Total Solution Tests: 53 passed, 0 failed.
+  - 14 new Unit Tests in `CartDomainTests.cs` and `OrderDomainTests.cs`.
+  - 2 new comprehensive End-to-End Integration Tests in `PurchaseFlowTests.cs` covering full flow, idempotency, inventory reservation/release, and overselling protection.
+  - Total Solution Tests: 69 passed, 0 failed.
 
 ---
 
 ## In-Progress Requirements
-- [ ] Phase 6: Cart & Checkout Modules.
+- [ ] Phase 7: Payments & Gateway Integration.
 
 ---
 
 ## Pending Requirements
-- [ ] Phase 7: Orders, Shipping & Payments Modules
-- [ ] Phase 8: Customers, Promotions & Reviews Modules
+- [ ] Phase 8: Customers & Reviews Modules
 - [ ] Phase 9: CMS, SEO, Notifications & Reporting Modules
 - [ ] Phase 10: Nuxt 4 Storefront Application
 - [ ] Phase 11: Vue 3 Admin Panel Application
@@ -153,7 +178,7 @@ Last updated: Phase 5 (Pricing & Inventory Modules Complete with Concurrency-Saf
 ---
 
 ## Failed Tests
-*0 failed tests (53 passed).*
+*0 failed tests (69 passed).*
 
 ---
 
