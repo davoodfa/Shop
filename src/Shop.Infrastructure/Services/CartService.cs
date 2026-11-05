@@ -214,7 +214,7 @@ public class CartService : ICartService
         decimal discountAmount = 0m;
         if (!string.IsNullOrWhiteSpace(cart.CouponCode))
         {
-            var couponResult = await _promotionService.ValidateAndCalculateDiscountAsync(cart.CouponCode, subtotal, cancellationToken);
+            var couponResult = await _promotionService.ValidateAndCalculateDiscountAsync(cart.CouponCode, subtotal, cart.CustomerId, items: null, cancellationToken);
             if (couponResult.IsSuccess)
             {
                 discountAmount = couponResult.Value;

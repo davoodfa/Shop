@@ -98,7 +98,7 @@ public class CheckoutService : ICheckoutService
         decimal discountAmount = 0m;
         if (!string.IsNullOrWhiteSpace(cart.CouponCode))
         {
-            var couponResult = await _promotionService.ValidateAndCalculateDiscountAsync(cart.CouponCode, subtotal, cancellationToken);
+            var couponResult = await _promotionService.ValidateAndCalculateDiscountAsync(cart.CouponCode, subtotal, customerId, items: null, cancellationToken);
             if (couponResult.IsSuccess)
             {
                 discountAmount = couponResult.Value;
@@ -107,11 +107,11 @@ public class CheckoutService : ICheckoutService
 
         var discountedSubtotal = Math.Max(0m, subtotal - discountAmount);
 
-        // Shipping calculation
+        // Shipping calculation (zone and rule-based if address given)
         decimal shippingFee = 0m;
         if (request.ShippingMethodId.HasValue)
         {
-            var feeResult = await _shippingService.CalculateShippingFeeAsync(request.ShippingMethodId.Value, discountedSubtotal, cancellationToken);
+            var feeResult = await _shippingService.CalculateShippingFeeAsync(request.ShippingMethodId.Value, request.ShippingAddress, discountedSubtotal, totalWeightKg: 0m, cancellationToken);
             if (feeResult.IsSuccess)
             {
                 shippingFee = feeResult.Value;
@@ -228,7 +228,7 @@ public class CheckoutService : ICheckoutService
         decimal couponDiscount = 0m;
         if (!string.IsNullOrWhiteSpace(cart.CouponCode))
         {
-            var couponResult = await _promotionService.ValidateAndCalculateDiscountAsync(cart.CouponCode, subtotal, cancellationToken);
+            var couponResult = await _promotionService.ValidateAndCalculateDiscountAsync(cart.CouponCode, subtotal, customerId, items: null, cancellationToken);
             if (couponResult.IsSuccess)
             {
                 couponDiscount = couponResult.Value;
@@ -237,8 +237,9 @@ public class CheckoutService : ICheckoutService
 
         var discountedSubtotal = Math.Max(0m, subtotal - couponDiscount);
 
-        // 6. Shipping Fee & Tax
-        var shippingFee = shippingMethod.CalculateShippingFee(discountedSubtotal);
+        // 6. Shipping Fee & Tax (Zone and rule-based if available)
+        var shippingFeeResult = await _shippingService.CalculateShippingFeeAsync(shippingMethod.Id, request.ShippingAddress, discountedSubtotal, totalWeightKg: 0m, cancellationToken);
+        var shippingFee = shippingFeeResult.IsSuccess ? shippingFeeResult.Value : shippingMethod.CalculateShippingFee(discountedSubtotal);
 
         var defaultTaxRule = await _context.TaxRules.FirstOrDefaultAsync(t => t.IsActive && t.IsDefault, cancellationToken);
         decimal taxAmount = defaultTaxRule != null ? defaultTaxRule.CalculateTax(discountedSubtotal) : 0m;
@@ -328,7 +329,7 @@ public class CheckoutService : ICheckoutService
         // 9. Record coupon usage if applied
         if (!string.IsNullOrWhiteSpace(cart.CouponCode))
         {
-            await _promotionService.RecordCouponUsageAsync(cart.CouponCode, cancellationToken);
+            await _promotionService.RecordCouponUsageAsync(cart.CouponCode, order.CustomerId, order.Id, order.DiscountAmount, cancellationToken);
         }
 
         // 10. Clear cart upon successful order creation

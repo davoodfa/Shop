@@ -1,12 +1,12 @@
 # Implementation Status
 
-Last updated: Phase 7 (Orders & Payments System Complete with Idempotent Callback, Server Verification, Fake Provider, Refund & Full Lifecycle)
+Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone Rates, Shipments, Scoped Coupons, Eligibility & Campaigns)
 
 ## Current Status Overview
-- **Phase**: Phase 7 (Orders & Payments System) - **COMPLETE**
-- **Overall Solution Health**: 82 Tests Passing (53 Unit, 29 Integration), 0 Failures, 0 Warnings
+- **Phase**: Phase 8 (Advanced Shipping & Promotions Module) - **COMPLETE**
+- **Overall Solution Health**: 92 Tests Passing (59 Unit, 33 Integration), 0 Failures, 0 Warnings
 - **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server
-- **Next Phase**: Phase 8 (Customers & Reviews Modules)
+- **Next Phase**: Phase 9 (Customers & Reviews Modules)
 
 ---
 
@@ -53,6 +53,7 @@ Last updated: Phase 7 (Orders & Payments System Complete with Idempotent Callbac
   - `AddPricingAndInventoryModules`
   - `AddPurchaseAndOrderSystem`
   - `AddPaymentsAndOrderEnhancements`
+  - `AddAdvancedShippingAndPromotions`
 
 ### Phase 3: Identity, Access Management & Security System
 - [x] **Registration**: Validated customer registration with BCrypt hashing and email confirmation token generation.
@@ -163,23 +164,45 @@ Last updated: Phase 7 (Orders & Payments System Complete with Idempotent Callbac
   - 6 new End-to-End Integration Tests in `PaymentEndpointsTests.cs` (Successful flow, failed payment, duplicate callback idempotency, invalid callback, double payment prevention, order notes, and refunds).
   - Total Solution Tests: 82 passed, 0 failed.
 
+### Phase 8: Advanced Shipping & Promotions Module
+- [x] **Shipping Domain Architecture**:
+  - `ShippingZone`: Geographic aggregate root supporting country, state/province, city, and wildcard postal code pattern matching (e.g. `19*`).
+  - `ShippingRate`: Rule-based rate aggregate attached to zones or fallback global scope, calculating `BaseRate + (PerKgRate * weight)` with weight brackets (`MinWeightKg`, `MaxWeightKg`), minimum subtotal requirements, and free shipping thresholds (`FreeAboveSubtotal`).
+  - `Shipment` & `ShipmentItem`: Package fulfillment aggregate tracking carrier, tracking number, tracking URL, shipping status progression (`Pending` -> `ReadyForPickup` -> `PickedUp` -> `InTransit` -> `OutForDelivery` -> `Delivered`), and synchronized order status updates.
+  - `ShippingStatus`: Full lifecycle enum.
+- [x] **Promotions & Campaign Architecture**:
+  - `Coupon`: Enhanced aggregate root with percentage and fixed amount discounts, date windows, minimum order subtotal, maximum discount cap (`MaxDiscountAmount`), global usage limits, per-customer usage limits (`PerCustomerUsageLimit`), and customer eligibility rules.
+  - `CustomerEligibilityType`: `AllCustomers`, `SpecificCustomers`, `FirstTimeCustomersOnly` (validated by inspecting past customer order history).
+  - Product & Category Scoping: `CouponProduct` and `CouponCategory` restricting discounts strictly to qualifying items in cart/order subtotal.
+  - `CouponUsage`: Immutable audit record of coupon redemption linked to customer, order, and discount amount.
+  - `PromotionCampaign`: Store-wide marketing campaigns with automatic discount rules, priority ordering, and coupon combination rules (`CanCombineWithCoupons`).
+- [x] **Storefront & Admin API Endpoints**:
+  - `Storefront`: `POST /api/v1/storefront/shipping-methods/calculate` calculating dynamic shipping rates based on address, postal code, cart weight, and subtotal.
+  - `Admin Shipping Zones`: Full CRUD for shipping zones and nested rule-based shipping rates.
+  - `Admin Shipments`: Create shipments for paid orders, attach tracking number & URL, update shipping status with automatic order status synchronization (`Shipped`, `Delivered`).
+  - `Admin Campaigns`: Full CRUD for promotional campaigns with priority and coupon combination controls.
+- [x] **Automated Tests**:
+  - 6 new Unit Tests in `ShippingDomainTests.cs` and `PromotionDomainTests.cs` (Zone matching, rule calculation with weight/free threshold, shipment lifecycle, first-time eligibility, per-customer limits, product scoping, campaign precedence).
+  - 4 new End-to-End Integration Tests in `AdvancedShippingAndPromotionsTests.cs` (Zone-based fee calculation endpoint, first-time & per-customer coupon rejection, shipment fulfillment lifecycle transitioning order to Shipped/Delivered, campaign CRUD).
+  - Total Solution Tests: 92 passed, 0 failed.
+
 ---
 
 ## In-Progress Requirements
-- [ ] Phase 8: Customers & Reviews Modules.
+- [ ] Phase 9: Customers & Reviews Modules.
 
 ---
 
 ## Pending Requirements
-- [ ] Phase 9: CMS, SEO, Notifications & Reporting Modules
-- [ ] Phase 10: Nuxt 4 Storefront Application
-- [ ] Phase 11: Vue 3 Admin Panel Application
-- [ ] Phase 12: Production Readiness & Containerization
+- [ ] Phase 10: CMS, SEO, Notifications & Reporting Modules
+- [ ] Phase 11: Nuxt 4 Storefront Application
+- [ ] Phase 12: Vue 3 Admin Panel Application
+- [ ] Phase 13: Production Readiness & Containerization
 
 ---
 
 ## Failed Tests
-*0 failed tests (82 passed).*
+*0 failed tests (92 passed).*
 
 ---
 

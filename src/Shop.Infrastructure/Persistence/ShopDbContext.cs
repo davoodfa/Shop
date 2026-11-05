@@ -56,9 +56,17 @@ public class ShopDbContext : DbContext, IUnitOfWork
 
     // Promotions Module
     public DbSet<Shop.Domain.Modules.Promotions.Coupon> Coupons => Set<Shop.Domain.Modules.Promotions.Coupon>();
+    public DbSet<Shop.Domain.Modules.Promotions.CouponUsage> CouponUsages => Set<Shop.Domain.Modules.Promotions.CouponUsage>();
+    public DbSet<Shop.Domain.Modules.Promotions.CouponProduct> CouponProducts => Set<Shop.Domain.Modules.Promotions.CouponProduct>();
+    public DbSet<Shop.Domain.Modules.Promotions.CouponCategory> CouponCategories => Set<Shop.Domain.Modules.Promotions.CouponCategory>();
+    public DbSet<Shop.Domain.Modules.Promotions.PromotionCampaign> PromotionCampaigns => Set<Shop.Domain.Modules.Promotions.PromotionCampaign>();
 
     // Shipping Module
     public DbSet<Shop.Domain.Modules.Shipping.ShippingMethod> ShippingMethods => Set<Shop.Domain.Modules.Shipping.ShippingMethod>();
+    public DbSet<Shop.Domain.Modules.Shipping.ShippingZone> ShippingZones => Set<Shop.Domain.Modules.Shipping.ShippingZone>();
+    public DbSet<Shop.Domain.Modules.Shipping.ShippingRate> ShippingRates => Set<Shop.Domain.Modules.Shipping.ShippingRate>();
+    public DbSet<Shop.Domain.Modules.Shipping.Shipment> Shipments => Set<Shop.Domain.Modules.Shipping.Shipment>();
+    public DbSet<Shop.Domain.Modules.Shipping.ShipmentItem> ShipmentItems => Set<Shop.Domain.Modules.Shipping.ShipmentItem>();
 
     // Orders Module
     public DbSet<Shop.Domain.Modules.Orders.Order> Orders => Set<Shop.Domain.Modules.Orders.Order>();
