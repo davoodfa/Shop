@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  # ===========================================================================
+  # 1. Microsoft SQL Server Database
+  # ===========================================================================
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: shop_sqlserver
+    restart: always
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${DB_PASSWORD:-YourStrong@Passw0rd!2026}"
+      MSSQL_PID: "Express"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P '${DB_PASSWORD:-YourStrong@Passw0rd!2026}' -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - shop_network
+
+  # ===========================================================================
+  # 2. .NET 10 Modular Monolith Web API
+  # ===========================================================================
+  api:
+    build:
+      context: .
+      dockerfile: src/Shop.Api/Dockerfile
+    container_name: shop_api
+    restart: always
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_URLS: "http://+:5000"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=ShopDb;User Id=sa;Password=${DB_PASSWORD:-YourStrong@Passw0rd!2026};TrustServerCertificate=True;MultipleActiveResultSets=true;"
+      JwtSettings__SecretKey: "${JWT_SECRET:-ProductionSecureKeyECommerceSingleStoreMinimum32Characters!}"
+      JwtSettings__Issuer: "https://api.shop.local"
+      JwtSettings__Audience: "https://shop.local"
+      JwtSettings__ExpiryMinutes: "30"
+      JwtSettings__RefreshTokenExpiryDays: "7"
+      JwtSettings__RequireHttpsMetadata: "false" # In container reverse proxy
+      Cors__AllowedOrigins__0: "http://localhost:3000"
+      Cors__AllowedOrigins__1: "http://localhost:3001"
+      Cors__AllowedOrigins__2: "https://shop.local"
+      Cors__AllowedOrigins__3: "https://admin.shop.local"
+    ports:
+      - "5000:5000"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    volumes:
+      - shop_uploads:/app/wwwroot/uploads
+    networks:
+      - shop_network
+
+  # ===========================================================================
+  # 3. Storefront (Nuxt 4 / Vue 3 SSR)
+  # ===========================================================================
+  storefront:
+    build:
+      context: .
+      dockerfile: src/storefront/Dockerfile
+    container_name: shop_storefront
+    restart: always
+    environment:
+      NODE_ENV: "production"
+      NUXT_PUBLIC_API_BASE_URL: "http://api:5000"
+      NITRO_HOST: "0.0.0.0"
+      NITRO_PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - shop_network
+
+  # ===========================================================================
+  # 4. Admin Management Panel (Vue 3 / Vite / Nginx)
+  # ===========================================================================
+  admin:
+    build:
+      context: .
+      dockerfile: src/admin/Dockerfile
+    container_name: shop_admin
+    restart: always
+    ports:
+      - "3001:80"
+    depends_on:
+      - api
+    networks:
+      - shop_network
+
+networks:
+  shop_network:
+    driver: bridge
+
+volumes:
+  mssql_data:
+    driver: local
+  shop_uploads:
+    driver: local

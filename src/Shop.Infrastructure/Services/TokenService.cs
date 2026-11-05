@@ -16,6 +16,7 @@ public class JwtSettings
     public string Audience { get; set; } = "ShopClient";
     public int ExpiryMinutes { get; set; } = 30;
     public int RefreshTokenExpiryDays { get; set; } = 7;
+    public bool RequireHttpsMetadata { get; set; } = false;
 }
 
 public class TokenService : ITokenService

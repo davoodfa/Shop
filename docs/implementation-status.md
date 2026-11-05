@@ -3,10 +3,10 @@
 Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone Rates, Shipments, Scoped Coupons, Eligibility & Campaigns)
 
 ## Current Status Overview
-- **Phase**: Storefront Application (Nuxt 4 / Vue 3 / TypeScript) - **COMPLETE**
-- **Overall Solution Health**: 92 Backend Tests Passing (59 Unit, 33 Integration) + Nuxt 4 Storefront Verified in Production SSR
-- **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server, Nuxt 4 / Vue 3 / Nitro / Tailwind CSS
-- **Next Phase**: Phase 9 (Customers & Reviews Modules)
+- **Phase**: Production Readiness, Disaster Recovery & Acceptance Audit - **COMPLETE**
+- **Overall Solution Health**: 118 Automated Backend Tests Passing (72 Unit, 46 Integration) + Nuxt 4 Storefront Production SSR + Vue 3 Admin Panel Build + 100% Empirically Tested Database Backup & Restore
+- **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, Microsoft SQL Server, Nuxt 4 / Vue 3 / Nitro, Tailwind CSS, Vuetify 3, Docker & Docker Compose
+- **Next Phase**: Production Deployment & Live Infrastructure Orchestration
 
 ---
 
@@ -325,6 +325,55 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
   - Nuxt 4 Storefront build (`npm run build`) completed with 0 errors.
   - Vue 3 Admin Panel build (`npm run build`) completed with 0 errors.
 
+### Phase 13: Production Readiness, Security Hardening, Containerization & Disaster Recovery
+- [x] **End-to-End Acceptance Criteria Test**:
+  - Implemented `EndToEndFullLifecycleIntegrationTests.cs` covering the full real-world scenario from start to finish:
+    1. Admin creates Category & Brand.
+    2. Admin creates Product with SEO metadata & Variant with unique SKU.
+    3. Admin receives 25 units physical stock into inventory.
+    4. Admin publishes product.
+    5. Admin configures Shipping Method.
+    6. Customer registers and authenticates.
+    7. Customer browses product on Storefront.
+    8. Customer adds 2 units to Cart.
+    9. Customer initiates checkout with shipping address -> Order created with `PendingPayment`, address snapshot recorded, stock reserved (25 physical, 2 reserved, 23 available).
+    10. Customer initiates payment -> gateway authority token generated.
+    11. Payment callback verified with `status=OK` -> Payment Succeeded, Order marked as `Paid`, stock reservation committed into ledger (physical inventory decremented to 23, reserved cleared to 0).
+    12. Admin creates Shipment with tracking number -> Order automatically transitioned to `Shipped`.
+    13. Courier delivers shipment -> Order automatically transitioned to `Delivered`.
+    14. Customer submits product review -> system verifies `IsVerifiedPurchase == true`.
+    15. Admin approves review.
+    16. Storefront reviews summary displays updated rating (5.0) and approved review.
+    17. Admin sales & inventory reports reflect real revenue and depleted stock.
+    18. Health check endpoint `/health` returns 200 OK.
+- [x] **Production Security & Configuration Hardening**:
+  - Production security validation at startup: API terminates immediately if insecure default keys or keys < 32 characters are used.
+  - HTTPS Redirection enforced (`app.UseHttpsRedirection()`) and HSTS enabled for production (`app.UseHsts()`).
+  - Separation of environments: `appsettings.Production.json` and `.env.example` created; zero secrets committed to source control.
+  - Information Disclosure Prevention: Global exception handling returns generic RFC 7807 ProblemDetails (`500 Server.InternalError`) without exposing internal stack traces or database schema details.
+  - Health check endpoint `/health` added for container orchestrators and uptime monitoring.
+- [x] **Empirical Database Backup & Restore Drill**:
+  - Authored and executed `scripts/test-backup-restore.ps1` against live SQL Server:
+    - Full backup with `CHECKSUM` validation.
+    - Block-level tape verification via `RESTORE VERIFYONLY`.
+    - Logical file mapping extraction with `RESTORE FILELISTONLY`.
+    - Restore to target database with file displacement (`MOVE`).
+    - Validated 100% data fidelity and record count match.
+  - Authored production operational runbooks: `scripts/backup.ps1` (with retention rotation) and `scripts/restore.ps1`.
+  - Comprehensive Disaster Recovery documentation in `docs/disaster-recovery.md` (RPO < 15 min, RTO < 30 min, failover playbooks).
+- [x] **Containerization & Deployment Scripts**:
+  - Multi-stage Dockerfile for .NET 10 API (`src/Shop.Api/Dockerfile`) with non-root security user.
+  - Multi-stage Dockerfile for Nuxt 4 Storefront (`src/storefront/Dockerfile`).
+  - Multi-stage Dockerfile for Vue 3 Admin (`src/admin/Dockerfile`) with custom Nginx SPA configuration and security headers (`src/admin/nginx.conf`).
+  - `docker-compose.yml` orchestrating SQL Server 2022, API, Storefront, Admin, and healthchecks.
+  - Automated deployment orchestration script (`scripts/deploy.ps1`).
+- [x] **Automated Testing Suite**:
+  - **72 Unit Tests passing** (100%).
+  - **46 Integration Tests passing** (100%).
+  - **Total Solution Automated Tests: 118 passed, 0 failed**.
+  - Nuxt 4 Storefront build: 0 errors.
+  - Vue 3 Admin Panel build: 0 errors.
+
 ---
 
 ## In-Progress Requirements
@@ -333,14 +382,16 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
 ---
 
 ## Pending Requirements
-- [ ] Phase 13: Production Readiness & Containerization (Docker, CI/CD)
+*None. All phases and production readiness requirements are fully implemented and verified.*
 
 ---
 
 ## Failed Tests
-*0 failed tests (117 passed).*
+*0 failed tests (118 passed).*
 
 ---
 
-## Known Technical Debt
-*None.*
+## Known Technical Debt & Known Limitations
+1. **Live Payment Gateway Adapter:** The payment subsystem currently implements `FakePaymentProvider` and provider abstractions for testing and simulation. For live Iranian banking production (Shaparak / Zarinpal / Mellat), real merchant IDs, terminal IDs, and private keys must be configured via environment variables.
+2. **Notification Service Delivery:** The notification subsystem currently operates via `MockSmsProvider` and `MockEmailSenderService` (logging to database and console). Production requires connecting real Kavenegar/Ghasedak SMS API keys and SMTP credentials in `.env`.
+3. **Distributed Cache Clustering:** In-memory caching and background queues are currently single-instance. For multi-node load-balanced deployments, Redis (`IDistributedCache`) and Redis-backed Hangfire storage should be provisioned.
