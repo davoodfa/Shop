@@ -1,0 +1,84 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Shop.Application.Common;
+using Shop.Domain.Common;
+using Shop.Domain.Modules.Identity;
+
+namespace Shop.Infrastructure.Persistence;
+
+public class ShopDbContext : DbContext, IUnitOfWork
+{
+    private readonly ICurrentUserService? _currentUserService;
+    private readonly IDateTimeProvider? _dateTimeProvider;
+
+    public ShopDbContext(
+        DbContextOptions<ShopDbContext> options,
+        ICurrentUserService? currentUserService = null,
+        IDateTimeProvider? dateTimeProvider = null)
+        : base(options)
+    {
+        _currentUserService = currentUserService;
+        _dateTimeProvider = dateTimeProvider;
+    }
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // Apply all entity configurations in this assembly
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ShopDbContext).Assembly);
+
+        // Apply soft delete global query filter to all ISoftDeletable entities
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (typeof(ISoftDeletable).IsAssignableFrom(entityType.ClrType))
+            {
+                var parameter = Expression.Parameter(entityType.ClrType, "e");
+                var property = Expression.Property(parameter, nameof(ISoftDeletable.IsDeleted));
+                var notDeleted = Expression.Not(property);
+                var lambda = Expression.Lambda(notDeleted, parameter);
+
+                modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
+            }
+        }
+    }
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var now = _dateTimeProvider?.UtcNow ?? DateTime.UtcNow;
+        var currentUserId = _currentUserService?.UserId?.ToString();
+
+        foreach (var entry in ChangeTracker.Entries<IAuditableEntity>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAtUtc = now;
+                entry.Entity.CreatedBy = currentUserId;
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.LastModifiedAtUtc = now;
+                entry.Entity.LastModifiedBy = currentUserId;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<ISoftDeletable>())
+        {
+            if (entry.State == EntityState.Deleted)
+            {
+                entry.State = EntityState.Modified;
+                entry.Entity.IsDeleted = true;
+                entry.Entity.DeletedAtUtc = now;
+                entry.Entity.DeletedBy = currentUserId;
+            }
+        }
+
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+}
