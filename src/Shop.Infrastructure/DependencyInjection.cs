@@ -139,6 +139,17 @@ public static class DependencyInjection
         services.AddScoped<IPaymentProviderFactory, PaymentProviderFactory>();
         services.AddScoped<IPaymentService, PaymentService>();
 
+        // 10. Notifications & Messaging
+        services.AddSingleton<Shop.Application.Modules.Notifications.ISmsProvider, Shop.Infrastructure.Services.Notifications.MockSmsProvider>();
+        services.AddSingleton<Shop.Application.Modules.Notifications.IEmailSenderService, Shop.Infrastructure.Services.Notifications.MockEmailSenderService>();
+        services.AddScoped<Shop.Application.Modules.Notifications.INotificationService, Shop.Infrastructure.Services.Notifications.NotificationService>();
+
+        // 11. Reporting & Background Job Processing
+        services.AddScoped<Shop.Application.Modules.Reports.IReportingService, Shop.Infrastructure.Services.Reporting.ReportingService>();
+        services.AddSingleton<Shop.Infrastructure.Services.Reporting.InMemoryReportExportQueue>();
+        services.AddSingleton<Shop.Application.Modules.Reports.IReportExportQueue>(sp => sp.GetRequiredService<Shop.Infrastructure.Services.Reporting.InMemoryReportExportQueue>());
+        services.AddHostedService<Shop.Infrastructure.Services.Reporting.ReportExportBackgroundService>();
+
         return services;
     }
 }

@@ -21,6 +21,7 @@ const menuItems = [
   { title: 'تخفیف‌ها و کوپن‌ها', icon: 'mdi-ticket-percent', to: '/promotions', roles: ['StoreAdmin'] },
   { title: 'روش‌ها و مناطق ارسال', icon: 'mdi-truck-delivery', to: '/shipping', roles: ['StoreAdmin'] },
   { title: 'نظرات کاربران', icon: 'mdi-comment-text-multiple-outline', to: '/reviews', roles: ['ContentManager', 'StoreAdmin'] },
+  { title: 'قالب‌ها و اطلاع‌رسانی', icon: 'mdi-bell-ring-outline', to: '/notifications', roles: ['StoreAdmin'] },
   { title: 'صفحات CMS', icon: 'mdi-file-document-edit-outline', to: '/cms', roles: ['ContentManager', 'StoreAdmin'] },
   { title: 'تنظیمات سئو', icon: 'mdi-google', to: '/seo', roles: ['ContentManager', 'StoreAdmin'] },
   { title: 'کاربران و نقش‌ها', icon: 'mdi-shield-account', to: '/users', roles: ['SuperAdmin'] },

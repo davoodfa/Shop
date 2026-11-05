@@ -93,6 +93,13 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Seo.SitemapEntry> SitemapEntries => Set<Shop.Domain.Modules.Seo.SitemapEntry>();
     public DbSet<Shop.Domain.Modules.Seo.SeoMetadata> SeoMetadata => Set<Shop.Domain.Modules.Seo.SeoMetadata>();
 
+    // Reviews Module
+    public DbSet<Shop.Domain.Modules.Reviews.ProductReview> ProductReviews => Set<Shop.Domain.Modules.Reviews.ProductReview>();
+
+    // Notifications Module
+    public DbSet<Shop.Domain.Modules.Notifications.NotificationTemplate> NotificationTemplates => Set<Shop.Domain.Modules.Notifications.NotificationTemplate>();
+    public DbSet<Shop.Domain.Modules.Notifications.NotificationLog> NotificationLogs => Set<Shop.Domain.Modules.Notifications.NotificationLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -292,6 +292,39 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
   - Nuxt 4 Storefront build (`nuxt build`) completed with 0 errors.
   - Vue 3 Admin Panel build (`vue-tsc -b && vite build`) completed with 0 errors.
 
+### Phase 12: Supplementary Systems (Reviews, Notifications & Advanced Reporting)
+- [x] **Product Reviews Subsystem**:
+  - `ProductReview` Aggregate Root: Star ratings (1-5), review title, comment, status lifecycle (`Pending`, `Approved`, `Rejected`), `RejectionReason`, `ModeratedBy`, `IsVerifiedPurchase`.
+  - Duplicate review prevention per customer and product.
+  - Automatic detection of `IsVerifiedPurchase` for customers with paid/delivered order histories containing the product.
+  - Storefront API: `GET /api/v1/storefront/catalog/products/{id}/reviews` (summary breakdown, average rating, approved paged items) and `POST` (submit review with auth check).
+  - Admin API: `GET /api/v1/admin/reviews` (filter by status/product, paged items), `PUT /api/v1/admin/reviews/{id}/status` (Approve/Reject with reason), `DELETE /api/v1/admin/reviews/{id}`.
+  - Storefront UI: Interactive reviews and ratings section in `p/[slug].vue`, star ratings distribution, verified purchase badge, and interactive submission form.
+  - Admin UI: Reviews moderation interface in `ReviewsView.vue` with tabs, rating stars, rejection dialog with reason, and deletion confirmation.
+- [x] **Notifications & Communication Subsystem**:
+  - `NotificationTemplate` & `NotificationLog` entities with token replacement (`{OrderId}`, `{CustomerName}`, `{TotalAmount}`, `{TrackingNumber}`).
+  - Abstractions: `ISmsProvider`, `IEmailSenderService`, `INotificationService`.
+  - Concrete mock providers for reliable local development and testing (`MockSmsProvider`, `MockEmailSenderService`).
+  - Event-driven notifications: Order Placed, Order Paid, Order Shipped, Payment Succeeded, Payment Failed.
+  - Admin API: Templates CRUD (`/api/v1/admin/notifications/templates`), delivery history logs (`/api/v1/admin/notifications/logs`), and test-send sandbox (`/api/v1/admin/notifications/test-send`).
+  - Admin UI: `NotificationsView.vue` with templates manager, test-send modal, and delivery audit log viewer.
+- [x] **Advanced Reporting & Business Intelligence Subsystem**:
+  - Query optimization with `AsNoTracking()`, server-side grouping, and projection.
+  - Sales Reports (`/api/v1/admin/reports/sales`): Gross/net revenue, order count, AOV, tax, shipping, discounts, interval breakdown (daily, weekly, monthly).
+  - Order Reports (`/api/v1/admin/reports/orders`): Status distribution, cancellation rate, AOV.
+  - Product Performance (`/api/v1/admin/reports/products`): Top-selling products by quantity and revenue, out-of-stock count, active published products.
+  - Inventory Reports (`/api/v1/admin/reports/inventory`): Inventory valuation, physical stock, reserved stock, available stock, low-stock alerts (< 5 units).
+  - Customer Reports (`/api/v1/admin/reports/customers`): Registered customers, customers with orders, repeat customer rate, top spenders.
+  - Financial Summaries (`/api/v1/admin/reports/financial-summary`): Gross sales, discounts, refunds, net sales, 9% VAT, shipping, net operating income.
+  - Background Export Queue (`IReportExportQueue` + `ReportExportBackgroundService`): Offloading heavy Excel/CSV export operations to an asynchronous hosted worker queue (`POST /api/v1/admin/reports/export`).
+  - Admin UI: Comprehensive `ReportsView.vue` with tabs (Sales, Products, Inventory, Customers), interval toggle, KPI cards, and background job export trigger.
+- [x] **Testing & Verification**:
+  - 6 new Unit tests in `ReportsAndReviewsDomainTests.cs` (Total: 72 unit tests passing).
+  - 3 new Integration tests in `ReviewsAndReportingIntegrationTests.cs` (Total: 45 integration tests passing).
+  - Total solution automated tests: **117 passed, 0 failed**.
+  - Nuxt 4 Storefront build (`npm run build`) completed with 0 errors.
+  - Vue 3 Admin Panel build (`npm run build`) completed with 0 errors.
+
 ---
 
 ## In-Progress Requirements
@@ -300,12 +333,12 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
 ---
 
 ## Pending Requirements
-- [ ] Phase 12: Production Readiness & Containerization (Docker, CI/CD)
+- [ ] Phase 13: Production Readiness & Containerization (Docker, CI/CD)
 
 ---
 
 ## Failed Tests
-*0 failed tests (108 passed).*
+*0 failed tests (117 passed).*
 
 ---
 

@@ -92,6 +92,12 @@ const router = createRouter({
           meta: { title: 'مدیریت نظرات خریداران' }
         },
         {
+          path: 'notifications',
+          name: 'Notifications',
+          component: () => import('@/views/notifications/NotificationsView.vue'),
+          meta: { title: 'قالب‌ها و سیستم اطلاع‌رسانی' }
+        },
+        {
           path: 'cms',
           name: 'CMS',
           component: () => import('@/views/cms/CmsView.vue'),
