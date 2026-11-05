@@ -1,20 +1,32 @@
 <script setup lang="ts">
+import type { StorefrontCmsPageDto } from '~/types/api'
+
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
+const api = useApi()
 const { setPageSeo } = useSeo()
 
-interface CmsPage {
-  title: string
-  description: string
-  content: string
-}
+// Fetch CMS Page with full SSR
+const { data: page, error } = await useAsyncData<StorefrontCmsPageDto | null>(
+  `cms-page-${slug.value}`,
+  async () => {
+    try {
+      return await api.get<StorefrontCmsPageDto>(`/api/v1/storefront/cms/pages/${slug.value}`, {
+        lang: 'fa'
+      })
+    } catch {
+      return null
+    }
+  }
+)
 
-const pagesData: Record<string, CmsPage> = {
+// Fallback static dictionary if backend database has not been seeded yet
+const staticFallback: Record<string, { title: string; content: string; description: string }> = {
   'about-us': {
     title: 'درباره ما',
     description: 'آشنایی با تاریخچه، اهداف و مأموریت فروشگاه آنلاین ما در ارائه بهترین خدمات تجارت الکترونیک.',
     content: `
-      <p class="leading-relaxed mb-4">فروشگاه آنلاین ما با هدف ایجاد بستری امن، سریع و لذت‌بخش برای خرید انواع کالاهای اصل و باکیفیت بنیان نهاده شده است. ما با همکاری مستقیم با معتبرترین تأمین‌کنندگان و تولیدکنندگان کشور، توانسته‌ایم واسطه‌ها را حذف کرده و کالاها را با رقابتی‌ترین قیمت به دست مشتریان گرامی برسانیم.</p>
+      <p class="leading-relaxed mb-4">فروشگاه آنلاین ما با هدف ایجاد بستری امن، سریع و لذت‌بخش برای خرید انواع کالاهای اصل و باکیفیت بنیان نهاده شده است.</p>
       <h3 class="text-base font-bold text-slate-800 mb-2">اصول کاری ما:</h3>
       <ul class="list-disc list-inside space-y-2 mb-4">
         <li>تضمین ۱۰۰٪ اصالت و سلامت تمامی کالاها</li>
@@ -28,8 +40,7 @@ const pagesData: Record<string, CmsPage> = {
     title: 'سیاست حفظ حریم خصوصی',
     description: 'قوانین و رویه‌های ما در حفاظت از اطلاعات شخصی و محرمانه کاربران فروشگاه.',
     content: `
-      <p class="leading-relaxed mb-4">ما به حریم خصوصی کاربران خود نهایت احترام را می‌گذاریم. اطلاعات ثبت‌شده توسط کاربران (شامل نام، نشانی، شماره تماس و ایمیل) صرفاً جهت پردازش، صدور فاکتور و ارسال سفارش‌ها مورد استفاده قرار گرفته و تحت هیچ شرایطی در اختیار اشخاص ثالث قرار داده نخواهد شد.</p>
-      <p class="leading-relaxed mb-4">تمامی رمزهای عبور کاربران به صورت رمزنگاری‌شده و غیرقابل بازگشت (BCrypt Hash) ذخیره می‌گردند و کارکنان فروشگاه نیز دسترسی به رمز عبور شما نخواهند داشت.</p>
+      <p class="leading-relaxed mb-4">ما به حریم خصوصی کاربران خود نهایت احترام را می‌گذاریم. اطلاعات ثبت‌شده توسط کاربران صرفاً جهت پردازش سفارش‌ها مورد استفاده قرار می‌گیرد.</p>
     `
   },
   'terms': {
@@ -37,12 +48,6 @@ const pagesData: Record<string, CmsPage> = {
     description: 'مقررات عمومی و حقوقی حاکم بر خرید و تعاملات کاربران در فروشگاه اینترنتی.',
     content: `
       <p class="leading-relaxed mb-4">ورود کاربران به وب‌سایت و ثبت سفارش به معنای آگاهی کامل و پذیرش شرایط و قوانین فروشگاه است.</p>
-      <h3 class="text-base font-bold text-slate-800 mb-2">قوانین ثبت سفارش و انبارداری:</h3>
-      <ul class="list-disc list-inside space-y-2 mb-4">
-        <li>رزرو کالا به مدت معین پس از ایجاد سفارش نگهداری شده و در صورت عدم پرداخت در مهلت قانونی، به طور خودکار آزاد خواهد شد.</li>
-        <li>قیمت کالاها دقیقاً همان رقم درج‌شده در فاکتور رسمی در لحظه ثبت سفارش می‌باشد.</li>
-        <li>امکان انصراف از خرید تا پیش از ارسال مرسوله برای خریدار میسر است.</li>
-      </ul>
     `
   },
   'faq': {
@@ -52,47 +57,85 @@ const pagesData: Record<string, CmsPage> = {
       <div class="space-y-4">
         <div class="border border-slate-100 p-4 rounded-2xl bg-slate-50">
           <h4 class="font-bold text-slate-800 mb-1">چگونه سفارش خود را پیگیری کنم؟</h4>
-          <p class="text-xs text-slate-600">پس از ارسال کالا، کد رهگیری پستی پیامک شده و در بخش «سفارش‌های من» در پروفایل کاربری نیز قابل مشاهده و استعلام آنلاین است.</p>
-        </div>
-        <div class="border border-slate-100 p-4 rounded-2xl bg-slate-50">
-          <h4 class="font-bold text-slate-800 mb-1">شرایط ارسال رایگان چگونه است؟</h4>
-          <p class="text-xs text-slate-600">برای خریدهای بالای ۲ میلیون تومان، هزینه ارسال به سراسر کشور رایگان محاسبه خواهد شد.</p>
-        </div>
-        <div class="border border-slate-100 p-4 rounded-2xl bg-slate-50">
-          <h4 class="font-bold text-slate-800 mb-1">آیا امکان بازگشت کالا وجود دارد؟</h4>
-          <p class="text-xs text-slate-600">بله، تمامی کالاها دارای ۷ روز ضمانت بازگشت طبق ضوابط سلامت بسته‌بندی هستند.</p>
+          <p class="text-xs text-slate-600">پس از ارسال کالا، کد رهگیری پستی پیامک شده و در بخش «سفارش‌های من» قابل مشاهده است.</p>
         </div>
       </div>
     `
   }
 }
 
-const pageData = computed(() => pagesData[slug.value] || null)
+const activePage = computed(() => {
+  if (page.value) {
+    return {
+      title: page.value.title,
+      content: page.value.content,
+      description: page.value.metaDescription || page.value.title,
+      metaTitle: page.value.metaTitle,
+      canonicalUrl: page.value.canonicalUrl,
+      robotsNoIndex: page.value.robotsNoIndex
+    }
+  }
 
-if (!pageData.value) {
-  throw createError({ statusCode: 404, statusMessage: 'صفحه درخواستی یافت نشد.' })
+  const fallback = staticFallback[slug.value]
+  if (fallback) {
+    return {
+      title: fallback.title,
+      content: fallback.content,
+      description: fallback.description,
+      metaTitle: undefined,
+      canonicalUrl: undefined,
+      robotsNoIndex: false
+    }
+  }
+
+  return null
+})
+
+if (!activePage.value) {
+  throw createError({
+    statusCode: 404,
+    statusMessage: 'صفحه مورد نظر یافت نشد.',
+    fatal: true
+  })
 }
 
+// Dynamic SEO setup
 setPageSeo({
-  title: pageData.value.title,
-  description: pageData.value.description,
-  canonicalPath: `/page/${slug.value}`,
+  title: activePage.value.metaTitle || activePage.value.title,
+  description: activePage.value.description,
+  canonicalPath: activePage.value.canonicalUrl || `/page/${slug.value}`,
+  noindex: activePage.value.robotsNoIndex,
+  type: 'article',
   breadcrumbs: [
-    { name: pageData.value.title, path: `/page/${slug.value}` }
+    { name: 'صفحه اصلی', path: '/' },
+    { name: activePage.value.title, path: `/page/${slug.value}` }
   ]
 })
 </script>
 
 <template>
-  <div v-if="pageData" class="max-w-4xl mx-auto px-4 py-8 space-y-6">
-    <Breadcrumbs :items="[{ name: pageData.title, path: `/page/${slug}` }]" />
+  <div v-if="activePage" class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <Breadcrumbs
+      :items="[
+        { name: 'صفحه اصلی', path: '/' },
+        { name: activePage.title, path: `/page/${slug}` }
+      ]"
+    />
 
-    <div class="bg-white p-8 sm:p-12 rounded-3xl border border-slate-100 shadow-sm space-y-6">
-      <h1 class="text-2xl sm:text-3xl font-black text-slate-800 pb-4 border-b border-slate-100">
-        {{ pageData.title }}
-      </h1>
+    <article class="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-slate-100">
+      <header class="border-b border-slate-100 pb-6 mb-8">
+        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+          {{ activePage.title }}
+        </h1>
+        <p class="text-slate-500 text-sm mt-2 leading-relaxed">
+          {{ activePage.description }}
+        </p>
+      </header>
 
-      <div class="prose max-w-none text-slate-600 text-sm leading-relaxed" v-html="pageData.content"></div>
-    </div>
+      <div
+        class="prose prose-slate max-w-none text-slate-700 leading-relaxed text-sm sm:text-base space-y-4"
+        v-html="activePage.content"
+      />
+    </article>
   </div>
 </template>

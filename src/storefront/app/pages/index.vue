@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CategoryTreeDto, PagedList, ProductSummaryDto } from '~/types/api'
+import type { CategoryTreeDto, PagedList, ProductSummaryDto, StorefrontBannerDto, StorefrontHomeSectionDto } from '~/types/api'
 
 const api = useApi()
 const { setPageSeo } = useSeo()
@@ -14,19 +14,28 @@ setPageSeo({
 
 // SSR Data Fetching
 const { data: homeData, pending } = await useAsyncData('home-data', async () => {
-  const [categories, products] = await Promise.all([
+  const [categories, products, heroBanners, midBanners, homeSections] = await Promise.all([
     api.get<CategoryTreeDto[]>('/api/v1/storefront/catalog/categories').catch(() => []),
     api.get<PagedList<ProductSummaryDto>>('/api/v1/storefront/catalog/products', {
       pageSize: 8,
       sortBy: 'newest'
-    }).catch(() => ({ items: [], pageNumber: 1, totalPages: 1, totalCount: 0, hasPreviousPage: false, hasNextPage: false }))
+    }).catch(() => ({ items: [], pageNumber: 1, totalPages: 1, totalCount: 0, hasPreviousPage: false, hasNextPage: false })),
+    api.get<StorefrontBannerDto[]>('/api/v1/storefront/cms/banners', { slot: 'HomeHero', lang: 'fa' }).catch(() => []),
+    api.get<StorefrontBannerDto[]>('/api/v1/storefront/cms/banners', { slot: 'HomeMid', lang: 'fa' }).catch(() => []),
+    api.get<StorefrontHomeSectionDto[]>('/api/v1/storefront/cms/home-layout', { lang: 'fa' }).catch(() => [])
   ])
 
   return {
-    categories,
-    products: products.items || []
+    categories: categories || [],
+    products: products.items || [],
+    heroBanners: heroBanners || [],
+    midBanners: midBanners || [],
+    homeSections: homeSections || []
   }
 })
+
+const activeHero = computed(() => homeData.value?.heroBanners?.[0])
+const activeMid = computed(() => homeData.value?.midBanners?.[0])
 </script>
 
 <template>
@@ -36,26 +45,26 @@ const { data: homeData, pending } = await useAsyncData('home-data', async () => 
       <div class="relative bg-gradient-to-l from-blue-700 via-blue-600 to-indigo-800 rounded-3xl p-8 sm:p-12 text-white shadow-xl overflow-hidden">
         <div class="max-w-xl relative z-10 space-y-4">
           <span class="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-semibold text-blue-100">
-            جشنواره تخفیف‌های ویژه فصل
+            {{ activeHero?.subtitle || 'جشنواره تخفیف‌های ویژه فصل' }}
           </span>
           <h1 class="text-3xl sm:text-5xl font-black leading-tight tracking-tight">
-            جدیدترین محصولات روز، با بهترین قیمت بازار
+            {{ activeHero?.title || 'جدیدترین محصولات روز، با بهترین قیمت بازار' }}
           </h1>
           <p class="text-blue-100 text-sm sm:text-base leading-relaxed">
             ارسال سریع به سراسر کشور با ضمانت اصالت و سلامت فیزیکی کلیه کالاها.
           </p>
           <div class="pt-2 flex items-center gap-4">
             <NuxtLink
-              to="/products"
+              :to="activeHero?.linkUrl || '/products'"
               class="px-6 py-3 bg-white text-blue-700 font-bold text-sm rounded-xl shadow-lg hover:bg-blue-50 transition"
             >
-              مشاهده همه محصولات
+              مشاهده محصولات
             </NuxtLink>
             <NuxtLink
-              to="/page/about-us"
+              to="/landing/special-campaign"
               class="px-6 py-3 bg-white/10 hover:bg-white/20 text-white font-medium text-sm rounded-xl transition"
             >
-              درباره فروشگاه
+              کمپین شگفت‌انگیز
             </NuxtLink>
           </div>
         </div>

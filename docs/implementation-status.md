@@ -259,6 +259,39 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
   - All 92 Unit and Integration tests in .NET 10 solution pass cleanly.
   - Tested running Vite preview server on port 3001; verified HTTP 200 responses and RTL configuration.
 
+### Phase 11: Content Management & Search Engine Optimization (CMS & SEO) System
+- [x] **Domain Models & Persistence**:
+  - `CmsPage`: Slugs, localized Markdown/HTML content, publication lifecycle, and dedicated metadata.
+  - `Banner`: Targeted promotion slots (`HomeHero`, `HomeMid`, `HomeBottom`, `Sidebar`, `CategoryHeader`), schedule windows, display ordering, language targeting.
+  - `Menu` & `MenuItem`: Hierarchical navigation trees, icons, targets, order, and codes (`main-nav`, `footer-quick-links`, `footer-support`).
+  - `HomeSection`: Modular homepage layout sections (`HeroSlider`, `FeaturedCategories`, `ProductCarousel`, `BannerGrid`, `FeaturesGrid`), order, and configuration JSON.
+  - `LandingPage`: Dedicated campaign landing pages with custom hero banners, call-to-actions, custom CSS, rich HTML, and SEO tags.
+  - `UrlRedirect`: 301 Permanent and 302 Temporary redirects with path normalization, hit counter, and last accessed auditing.
+  - `SeoTemplate`: Token-based dynamic metadata patterns (`{ProductName}`, `{StoreName}`, `{Description}`) across entities.
+  - `SitemapEntry` & `SeoMetadata`: Dynamic XML sitemap feeding with priority and frequency controls; route-specific metadata overrides.
+  - Initial database seeding via `CmsAndSeoDataSeeder.cs` supporting both Persian (`fa`) and English (`en`).
+- [x] **Storefront & Admin API Endpoints**:
+  - Storefront CMS: `GET /api/v1/storefront/cms/pages/{slug}`, `/banners`, `/menus/{code}`, `/home-layout`, `/landing-pages/{slug}`.
+  - Storefront SEO: `GET /api/v1/storefront/seo/metadata`, `/templates`, `/redirects/resolve`, `/sitemap`.
+  - Admin CMS: Full CRUD for Pages, Banners, Menus, Home Sections, and Landing Pages.
+  - Admin SEO: Global settings, Redirects, SEO Templates, Sitemap Entries, and Metadata overrides.
+- [x] **Nuxt 4 Storefront SSR Integration**:
+  - Header & Footer rendering dynamic navigation menus from CMS with SSR fallback.
+  - Dynamic Homepage layout and Hero/Mid banners rendered via SSR (`useAsyncData`).
+  - Dynamic CMS page route (`/page/[slug]`) with localized content and Schema.org metadata.
+  - Dynamic Landing page route (`/landing/[slug]`) with campaign hero and call-to-action.
+  - Global SSR Redirects Middleware (`middleware/redirects.global.ts`) resolving 301/302 redirects server-side before page rendering.
+  - Dynamic XML Sitemap (`/server/routes/sitemap.xml.ts`) consuming backend sitemap feed.
+- [x] **Vue 3 Admin Panel UI**:
+  - Multi-tab CMS management (`CmsView.vue`): Pages, Banners, Menus, Home Sections, Landing Pages with language switcher.
+  - Multi-tab SEO management (`SeoView.vue`): Global SEO Settings, URL Redirects, SEO Templates, Sitemap Entries.
+- [x] **Testing & Verification**:
+  - 7 new Unit tests in `CmsAndSeoDomainTests.cs` (All 66 unit tests passing).
+  - 9 new Integration tests in `CmsAndSeoIntegrationTests.cs` (All 42 integration tests passing).
+  - Total solution automated tests: 108 passed, 0 failed.
+  - Nuxt 4 Storefront build (`nuxt build`) completed with 0 errors.
+  - Vue 3 Admin Panel build (`vue-tsc -b && vite build`) completed with 0 errors.
+
 ---
 
 ## In-Progress Requirements
@@ -267,12 +300,12 @@ Last updated: Phase 8 (Advanced Shipping & Promotions Module Complete with Zone 
 ---
 
 ## Pending Requirements
-- [ ] Phase 11: Production Readiness & Containerization (Docker, CI/CD)
+- [ ] Phase 12: Production Readiness & Containerization (Docker, CI/CD)
 
 ---
 
 ## Failed Tests
-*0 failed tests (92 passed).*
+*0 failed tests (108 passed).*
 
 ---
 

@@ -79,6 +79,20 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Payments.PaymentAttempt> PaymentAttempts => Set<Shop.Domain.Modules.Payments.PaymentAttempt>();
     public DbSet<Shop.Domain.Modules.Payments.PaymentTransaction> PaymentTransactions => Set<Shop.Domain.Modules.Payments.PaymentTransaction>();
 
+    // CMS Module
+    public DbSet<Shop.Domain.Modules.Cms.CmsPage> CmsPages => Set<Shop.Domain.Modules.Cms.CmsPage>();
+    public DbSet<Shop.Domain.Modules.Cms.Banner> Banners => Set<Shop.Domain.Modules.Cms.Banner>();
+    public DbSet<Shop.Domain.Modules.Cms.Menu> Menus => Set<Shop.Domain.Modules.Cms.Menu>();
+    public DbSet<Shop.Domain.Modules.Cms.MenuItem> MenuItems => Set<Shop.Domain.Modules.Cms.MenuItem>();
+    public DbSet<Shop.Domain.Modules.Cms.HomeSection> HomeSections => Set<Shop.Domain.Modules.Cms.HomeSection>();
+    public DbSet<Shop.Domain.Modules.Cms.LandingPage> LandingPages => Set<Shop.Domain.Modules.Cms.LandingPage>();
+
+    // SEO Module
+    public DbSet<Shop.Domain.Modules.Seo.UrlRedirect> UrlRedirects => Set<Shop.Domain.Modules.Seo.UrlRedirect>();
+    public DbSet<Shop.Domain.Modules.Seo.SeoTemplate> SeoTemplates => Set<Shop.Domain.Modules.Seo.SeoTemplate>();
+    public DbSet<Shop.Domain.Modules.Seo.SitemapEntry> SitemapEntries => Set<Shop.Domain.Modules.Seo.SitemapEntry>();
+    public DbSet<Shop.Domain.Modules.Seo.SeoMetadata> SeoMetadata => Set<Shop.Domain.Modules.Seo.SeoMetadata>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

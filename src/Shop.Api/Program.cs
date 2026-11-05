@@ -73,8 +73,9 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// 6. Seed initial identity roles and default administrator
+// 6. Seed initial identity roles, default administrator, CMS and SEO data
 await Shop.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(app.Services);
+await Shop.Infrastructure.Persistence.CmsAndSeoDataSeeder.SeedAsync(app.Services);
 
 app.Run();
 

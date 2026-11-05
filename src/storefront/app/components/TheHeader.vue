@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CategoryTreeDto } from '~/types/api'
+import type { CategoryTreeDto, StorefrontMenuDto } from '~/types/api'
 
 const authStore = useAuthStore()
 const cartStore = useCartStore()
@@ -10,14 +10,20 @@ const searchQuery = ref('')
 const isMobileMenuOpen = ref(false)
 const isUserMenuOpen = ref(false)
 
-// Fetch categories for navbar
-const { data: categories } = await useAsyncData<CategoryTreeDto[]>('nav-categories', async () => {
-  try {
-    return await api.get<CategoryTreeDto[]>('/api/v1/storefront/catalog/categories')
-  } catch {
-    return []
+// Fetch categories and dynamic menu for navbar with full SSR
+const { data: navData } = await useAsyncData('header-nav-data', async () => {
+  const [categories, menu] = await Promise.all([
+    api.get<CategoryTreeDto[]>('/api/v1/storefront/catalog/categories').catch(() => []),
+    api.get<StorefrontMenuDto>('/api/v1/storefront/cms/menus/main-nav').catch(() => null)
+  ])
+  return {
+    categories: categories || [],
+    menu: menu || null
   }
-}, { default: () => [] })
+}, { default: () => ({ categories: [], menu: null }) })
+
+const categories = computed(() => navData.value?.categories || [])
+const menuItems = computed(() => navData.value?.menu?.items || [])
 
 // Fetch cart count on client mount
 onMounted(() => {
@@ -155,22 +161,35 @@ const handleLogout = async () => {
         </div>
       </div>
 
-      <!-- Categories Navigation Bar -->
+      <!-- Dynamic Navigation Bar -->
       <nav class="hidden md:flex items-center gap-6 py-2.5 border-t border-slate-100 text-sm font-medium text-slate-600">
-        <NuxtLink to="/" class="hover:text-blue-600 transition-colors">
-          صفحه اصلی
-        </NuxtLink>
-        <NuxtLink to="/products" class="hover:text-blue-600 transition-colors">
-          همه محصولات
-        </NuxtLink>
-        <template v-for="cat in categories?.slice(0, 7)" :key="cat.id">
-          <NuxtLink :to="`/c/${cat.slug}`" class="hover:text-blue-600 transition-colors">
-            {{ cat.name }}
+        <template v-if="menuItems.length > 0">
+          <NuxtLink
+            v-for="item in menuItems"
+            :key="item.id"
+            :to="item.url"
+            :target="item.target"
+            class="hover:text-blue-600 transition-colors"
+          >
+            {{ item.title }}
           </NuxtLink>
         </template>
-        <NuxtLink to="/contact" class="hover:text-blue-600 mr-auto transition-colors">
-          تماس با ما
-        </NuxtLink>
+        <template v-else>
+          <NuxtLink to="/" class="hover:text-blue-600 transition-colors">
+            صفحه اصلی
+          </NuxtLink>
+          <NuxtLink to="/products" class="hover:text-blue-600 transition-colors">
+            همه محصولات
+          </NuxtLink>
+          <template v-for="cat in categories?.slice(0, 5)" :key="cat.id">
+            <NuxtLink :to="`/c/${cat.slug}`" class="hover:text-blue-600 transition-colors">
+              {{ cat.name }}
+            </NuxtLink>
+          </template>
+          <NuxtLink to="/contact" class="hover:text-blue-600 mr-auto transition-colors">
+            تماس با ما
+          </NuxtLink>
+        </template>
       </nav>
     </div>
   </header>

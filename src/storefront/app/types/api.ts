@@ -254,3 +254,86 @@ export interface AuthResponseDto {
   expiresAtUtc: string
   user: CurrentUserDto
 }
+
+// CMS & SEO Types
+export interface StorefrontCmsPageDto {
+  id: string
+  slug: string
+  title: string
+  content: string
+  language: string
+  publishedAtUtc?: string
+  metaTitle?: string
+  metaDescription?: string
+  canonicalUrl?: string
+  robotsNoIndex: boolean
+}
+
+export interface StorefrontBannerDto {
+  id: string
+  title: string
+  subtitle?: string
+  imageUrl: string
+  linkUrl?: string
+  slot: string
+  displayOrder: number
+  language: string
+}
+
+export interface StorefrontMenuItemDto {
+  id: string
+  title: string
+  url: string
+  icon?: string
+  target: string
+  displayOrder: number
+  children: StorefrontMenuItemDto[]
+}
+
+export interface StorefrontMenuDto {
+  id: string
+  code: string
+  title: string
+  language: string
+  items: StorefrontMenuItemDto[]
+}
+
+export interface StorefrontHomeSectionDto {
+  id: string
+  sectionType: string
+  title: string
+  subtitle?: string
+  configJson: string
+  displayOrder: number
+}
+
+export interface StorefrontLandingPageDto {
+  id: string
+  slug: string
+  title: string
+  language: string
+  heroTitle?: string
+  heroSubtitle?: string
+  heroImageUrl?: string
+  ctaText?: string
+  ctaUrl?: string
+  customCss?: string
+  contentHtml: string
+  metaTitle?: string
+  metaDescription?: string
+  canonicalUrl?: string
+  robotsNoIndex: boolean
+}
+
+export interface StorefrontRedirectDto {
+  sourcePath: string
+  targetPath: string
+  statusCode: number
+}
+
+export interface StorefrontSitemapItemDto {
+  url: string
+  priority: number
+  changeFrequency: string
+  lastModifiedUtc: string
+}
