@@ -6,6 +6,7 @@ namespace Shop.Domain.Modules.Orders;
 public enum OrderStatus
 {
     PendingPayment = 1,
+    Paid = 2,
     PaymentConfirmed = 2,
     Processing = 3,
     Shipped = 4,
@@ -22,9 +23,9 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
     public string? CustomerPhone { get; private set; }
     public OrderStatus Status { get; private set; } = OrderStatus.PendingPayment;
 
-    // Addresses
-    public Address ShippingAddress { get; private set; } = null!;
-    public Address? BillingAddress { get; private set; }
+    // Address Snapshots
+    public OrderAddressSnapshot ShippingAddress { get; private set; } = null!;
+    public OrderAddressSnapshot? BillingAddress { get; private set; }
 
     // Shipping & Amounts
     public Guid? ShippingMethodId { get; private set; }
@@ -37,9 +38,10 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
     public decimal TotalAmount { get; private set; } = 0m;
     public string Currency { get; private set; } = "USD";
 
-    // Idempotency
+    // Idempotency & Cancellation
     public string? IdempotencyKey { get; private set; }
     public string? Notes { get; private set; }
+    public OrderCancellation? Cancellation { get; private set; }
 
     // Navigations
     private readonly List<OrderItem> _items = new();
@@ -47,6 +49,9 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
 
     private readonly List<OrderStatusHistory> _statusHistory = new();
     public IReadOnlyCollection<OrderStatusHistory> StatusHistory => _statusHistory;
+
+    private readonly List<OrderNote> _notes = new();
+    public IReadOnlyCollection<OrderNote> OrderNotes => _notes;
 
     // Auditing
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
@@ -64,7 +69,7 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
     public static Order Create(
         string orderNumber,
         string customerEmail,
-        Address shippingAddress,
+        OrderAddressSnapshot shippingAddress,
         string shippingMethodName,
         decimal shippingFee,
         decimal subtotal,
@@ -74,7 +79,7 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
         string currency = "USD",
         Guid? customerId = null,
         string? customerPhone = null,
-        Address? billingAddress = null,
+        OrderAddressSnapshot? billingAddress = null,
         Guid? shippingMethodId = null,
         string? couponCode = null,
         string? idempotencyKey = null,
@@ -121,6 +126,47 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
         return order;
     }
 
+    public static Order Create(
+        string orderNumber,
+        string customerEmail,
+        Address shippingAddress,
+        string shippingMethodName,
+        decimal shippingFee,
+        decimal subtotal,
+        decimal discountAmount,
+        decimal taxAmount,
+        decimal totalAmount,
+        string currency = "USD",
+        Guid? customerId = null,
+        string? customerPhone = null,
+        Address? billingAddress = null,
+        Guid? shippingMethodId = null,
+        string? couponCode = null,
+        string? idempotencyKey = null,
+        string? notes = null,
+        string? createdBy = null)
+    {
+        return Create(
+            orderNumber,
+            customerEmail,
+            OrderAddressSnapshot.FromAddress(shippingAddress),
+            shippingMethodName,
+            shippingFee,
+            subtotal,
+            discountAmount,
+            taxAmount,
+            totalAmount,
+            currency,
+            customerId,
+            customerPhone,
+            billingAddress != null ? OrderAddressSnapshot.FromAddress(billingAddress) : null,
+            shippingMethodId,
+            couponCode,
+            idempotencyKey,
+            notes,
+            createdBy);
+    }
+
     public OrderItem AddItem(
         Guid productVariantId,
         Guid productId,
@@ -145,6 +191,13 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
         return item;
     }
 
+    public OrderNote AddNote(string note, bool isCustomerVisible, string? createdBy = null)
+    {
+        var orderNote = new OrderNote(Guid.NewGuid(), Id, note, isCustomerVisible, createdBy);
+        _notes.Add(orderNote);
+        return orderNote;
+    }
+
     public void ChangeStatus(OrderStatus newStatus, string? comment = null, string? changedBy = null)
     {
         if (Status == newStatus) return;
@@ -163,13 +216,45 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
             changedBy));
     }
 
-    public void Cancel(string reason, string? cancelledBy = null)
+    public void MarkAsPaid(string? paymentReference = null, string? changedBy = null)
+    {
+        var comment = string.IsNullOrWhiteSpace(paymentReference)
+            ? "Payment confirmed successfully"
+            : $"Payment confirmed with reference {paymentReference}";
+        ChangeStatus(OrderStatus.Paid, comment, changedBy);
+    }
+
+    public void MarkAsProcessing(string? comment = null, string? changedBy = null)
+    {
+        ChangeStatus(OrderStatus.Processing, comment ?? "Order in processing and packaging", changedBy);
+    }
+
+    public void MarkAsShipped(string? trackingNumber = null, string? changedBy = null)
+    {
+        var comment = string.IsNullOrWhiteSpace(trackingNumber)
+            ? "Order dispatched for delivery"
+            : $"Order shipped with tracking number: {trackingNumber}";
+        ChangeStatus(OrderStatus.Shipped, comment, changedBy);
+    }
+
+    public void MarkAsDelivered(string? comment = null, string? changedBy = null)
+    {
+        ChangeStatus(OrderStatus.Delivered, comment ?? "Order successfully delivered to customer", changedBy);
+    }
+
+    public void MarkAsRefunded(string reason, string? refundedBy = null)
+    {
+        ChangeStatus(OrderStatus.Refunded, $"Order refunded: {reason}", refundedBy);
+    }
+
+    public void Cancel(string reason, string? cancelledBy = null, bool refundRequired = false)
     {
         if (Status == OrderStatus.Delivered || Status == OrderStatus.Shipped)
         {
             throw new InvalidOperationException($"Cannot cancel order in status '{Status}'.");
         }
 
+        Cancellation = new OrderCancellation(reason, DateTime.UtcNow, cancelledBy, refundRequired);
         ChangeStatus(OrderStatus.Cancelled, $"Cancelled: {reason}", cancelledBy);
     }
 }

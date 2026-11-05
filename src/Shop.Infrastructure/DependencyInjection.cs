@@ -14,12 +14,14 @@ using Shop.Application.Modules.Checkout;
 using Shop.Application.Modules.Identity;
 using Shop.Application.Modules.Inventory;
 using Shop.Application.Modules.Orders;
+using Shop.Application.Modules.Payments;
 using Shop.Application.Modules.Pricing;
 using Shop.Application.Modules.Promotions;
 using Shop.Application.Modules.Shipping;
 using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
 using Shop.Infrastructure.Services;
+using Shop.Infrastructure.Services.Payments;
 
 namespace Shop.Infrastructure;
 
@@ -131,6 +133,11 @@ public static class DependencyInjection
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ICheckoutService, CheckoutService>();
+
+        // 9. Payment System
+        services.AddScoped<IPaymentProvider, FakePaymentProvider>();
+        services.AddScoped<IPaymentProviderFactory, PaymentProviderFactory>();
+        services.AddScoped<IPaymentService, PaymentService>();
 
         return services;
     }

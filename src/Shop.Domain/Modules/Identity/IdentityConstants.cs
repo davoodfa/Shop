@@ -48,6 +48,12 @@ public static class Permissions
         public const string Manage = "orders.manage";
     }
 
+    public static class Payments
+    {
+        public const string View = "payments.view";
+        public const string Manage = "payments.manage";
+    }
+
     public static class Shipping
     {
         public const string Manage = "shipping.manage";
@@ -100,6 +106,8 @@ public static class Permissions
         Pricing.Manage,
         Orders.View,
         Orders.Manage,
+        Payments.View,
+        Payments.Manage,
         Shipping.Manage,
         Promotions.Manage,
         Content.Manage,

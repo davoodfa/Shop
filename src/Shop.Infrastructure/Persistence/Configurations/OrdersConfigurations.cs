@@ -64,7 +64,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(o => o.Status);
         builder.HasIndex(o => o.CreatedAtUtc);
 
-        // Owns ShippingAddress
+        // Owns ShippingAddress (OrderAddressSnapshot)
         builder.OwnsOne(o => o.ShippingAddress, a =>
         {
             a.Property(p => p.FullName).HasColumnName("ShippingFullName").HasMaxLength(150).IsRequired();
@@ -77,7 +77,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             a.Property(p => p.PhoneNumber).HasColumnName("ShippingPhoneNumber").HasMaxLength(50).IsRequired();
         });
 
-        // Owns BillingAddress
+        // Owns BillingAddress (OrderAddressSnapshot)
         builder.OwnsOne(o => o.BillingAddress, a =>
         {
             a.Property(p => p.FullName).HasColumnName("BillingFullName").HasMaxLength(150);
@@ -88,6 +88,15 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             a.Property(p => p.PostalCode).HasColumnName("BillingPostalCode").HasMaxLength(50);
             a.Property(p => p.Country).HasColumnName("BillingCountry").HasMaxLength(100);
             a.Property(p => p.PhoneNumber).HasColumnName("BillingPhoneNumber").HasMaxLength(50);
+        });
+
+        // Owns OrderCancellation
+        builder.OwnsOne(o => o.Cancellation, c =>
+        {
+            c.Property(p => p.Reason).HasColumnName("CancellationReason").HasMaxLength(500);
+            c.Property(p => p.CancelledAtUtc).HasColumnName("CancelledAtUtc");
+            c.Property(p => p.CancelledBy).HasColumnName("CancelledBy").HasMaxLength(100);
+            c.Property(p => p.RefundRequired).HasColumnName("CancellationRefundRequired");
         });
 
         builder.HasMany(o => o.Items)
@@ -106,6 +115,15 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.Navigation(o => o.StatusHistory)
             .HasField("_statusHistory")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(o => o.OrderNotes)
+            .WithOne(n => n.Order)
+            .HasForeignKey(n => n.OrderId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(o => o.OrderNotes)
+            .HasField("_notes")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
@@ -158,5 +176,26 @@ public class OrderStatusHistoryConfiguration : IEntityTypeConfiguration<OrderSta
 
         builder.HasIndex(h => h.OrderId);
         builder.HasIndex(h => h.CreatedAtUtc);
+    }
+}
+
+public class OrderNoteConfiguration : IEntityTypeConfiguration<OrderNote>
+{
+    public void Configure(EntityTypeBuilder<OrderNote> builder)
+    {
+        builder.ToTable("OrderNotes");
+
+        builder.HasKey(n => n.Id);
+        builder.Property(n => n.Id).ValueGeneratedNever();
+
+        builder.Property(n => n.Note)
+            .IsRequired()
+            .HasMaxLength(2000);
+
+        builder.Property(n => n.CreatedBy)
+            .HasMaxLength(100);
+
+        builder.HasIndex(n => n.OrderId);
+        builder.HasIndex(n => n.CreatedAtUtc);
     }
 }

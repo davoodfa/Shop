@@ -64,6 +64,12 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Orders.Order> Orders => Set<Shop.Domain.Modules.Orders.Order>();
     public DbSet<Shop.Domain.Modules.Orders.OrderItem> OrderItems => Set<Shop.Domain.Modules.Orders.OrderItem>();
     public DbSet<Shop.Domain.Modules.Orders.OrderStatusHistory> OrderStatusHistories => Set<Shop.Domain.Modules.Orders.OrderStatusHistory>();
+    public DbSet<Shop.Domain.Modules.Orders.OrderNote> OrderNotes => Set<Shop.Domain.Modules.Orders.OrderNote>();
+
+    // Payments Module
+    public DbSet<Shop.Domain.Modules.Payments.Payment> Payments => Set<Shop.Domain.Modules.Payments.Payment>();
+    public DbSet<Shop.Domain.Modules.Payments.PaymentAttempt> PaymentAttempts => Set<Shop.Domain.Modules.Payments.PaymentAttempt>();
+    public DbSet<Shop.Domain.Modules.Payments.PaymentTransaction> PaymentTransactions => Set<Shop.Domain.Modules.Payments.PaymentTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

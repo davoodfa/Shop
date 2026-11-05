@@ -106,6 +106,7 @@ public class OrderService : IOrderService
             .AsNoTracking()
             .Include(o => o.Items)
             .Include(o => o.StatusHistory)
+            .Include(o => o.OrderNotes)
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
 
         if (order is null)
@@ -123,6 +124,7 @@ public class OrderService : IOrderService
             .AsNoTracking()
             .Include(o => o.Items)
             .Include(o => o.StatusHistory)
+            .Include(o => o.OrderNotes)
             .FirstOrDefaultAsync(o => o.OrderNumber == normalized, cancellationToken);
 
         if (order is null)
@@ -180,7 +182,7 @@ public class OrderService : IOrderService
 
         // Synchronize inventory reservations:
         var orderRefId = order.Id.ToString();
-        if (newStatus == OrderStatus.PaymentConfirmed || newStatus == OrderStatus.Processing)
+        if (newStatus == OrderStatus.Paid || newStatus == OrderStatus.Processing)
         {
             // Commit reservations to permanent deductions
             var reservations = await _context.StockReservations
@@ -207,6 +209,58 @@ public class OrderService : IOrderService
 
         await _context.SaveChangesAsync(cancellationToken);
         return Result.Success();
+    }
+
+    public async Task<Result<OrderNoteDto>> AddOrderNoteAsync(Guid orderId, AddOrderNoteRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var order = await _context.Orders
+            .Include(o => o.OrderNotes)
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+        if (order is null)
+        {
+            return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
+        }
+
+        var currentUserId = _currentUserService.UserId?.ToString();
+        var note = order.AddNote(request.Note, request.IsCustomerVisible, currentUserId);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new OrderNoteDto(
+            Id: note.Id,
+            OrderId: note.OrderId,
+            Note: note.Note,
+            IsCustomerVisible: note.IsCustomerVisible,
+            CreatedAtUtc: note.CreatedAtUtc,
+            CreatedBy: note.CreatedBy);
+    }
+
+    public async Task<Result<IReadOnlyList<OrderNoteDto>>> GetOrderNotesAsync(Guid orderId, bool includeInternal = false, CancellationToken cancellationToken = default)
+    {
+        var order = await _context.Orders
+            .AsNoTracking()
+            .Include(o => o.OrderNotes)
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+        if (order is null)
+        {
+            return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
+        }
+
+        var notes = order.OrderNotes
+            .Where(n => includeInternal || n.IsCustomerVisible)
+            .OrderByDescending(n => n.CreatedAtUtc)
+            .Select(n => new OrderNoteDto(
+                n.Id,
+                n.OrderId,
+                n.Note,
+                n.IsCustomerVisible,
+                n.CreatedAtUtc,
+                n.CreatedBy))
+            .ToList();
+
+        return Result.Success<IReadOnlyList<OrderNoteDto>>(notes);
     }
 
     private static OrderDetailDto MapToDetailDto(Order order)
@@ -262,6 +316,18 @@ public class OrderService : IOrderService
                 h.NewStatus,
                 h.Comment,
                 h.CreatedAtUtc,
-                h.CreatedBy)).ToList());
+                h.CreatedBy)).ToList(),
+            Cancellation: order.Cancellation != null ? new OrderCancellationDto(
+                order.Cancellation.Reason,
+                order.Cancellation.CancelledAtUtc,
+                order.Cancellation.CancelledBy,
+                order.Cancellation.RefundRequired) : null,
+            OrderNotes: order.OrderNotes.OrderByDescending(n => n.CreatedAtUtc).Select(n => new OrderNoteDto(
+                n.Id,
+                n.OrderId,
+                n.Note,
+                n.IsCustomerVisible,
+                n.CreatedAtUtc,
+                n.CreatedBy)).ToList());
     }
 }

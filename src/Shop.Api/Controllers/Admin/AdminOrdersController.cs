@@ -70,4 +70,24 @@ public class AdminOrdersController : ApiController
         var result = await _orderService.CancelOrderAsync(id, request, cancellationToken);
         return HandleResult(result);
     }
+
+    [HttpPost("{id:guid}/notes")]
+    [HasPermission(Permissions.Orders.Manage)]
+    [ProducesResponseType(typeof(ApiResponse<OrderNoteDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> AddOrderNote(Guid id, [FromBody] AddOrderNoteRequestDto request, CancellationToken cancellationToken)
+    {
+        var result = await _orderService.AddOrderNoteAsync(id, request, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpGet("{id:guid}/notes")]
+    [HasPermission(Permissions.Orders.View)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<OrderNoteDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetOrderNotes(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _orderService.GetOrderNotesAsync(id, includeInternal: true, cancellationToken);
+        return HandleResult(result);
+    }
 }

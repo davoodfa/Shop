@@ -1,12 +1,12 @@
 # Implementation Status
 
-Last updated: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules Complete with Idempotent Checkout, Inventory Synchronization & Backend Price Authority)
+Last updated: Phase 7 (Orders & Payments System Complete with Idempotent Callback, Server Verification, Fake Provider, Refund & Full Lifecycle)
 
 ## Current Status Overview
-- **Phase**: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules) - **COMPLETE**
-- **Overall Solution Health**: 69 Tests Passing (46 Unit, 23 Integration), 0 Failures, 0 Warnings
+- **Phase**: Phase 7 (Orders & Payments System) - **COMPLETE**
+- **Overall Solution Health**: 82 Tests Passing (53 Unit, 29 Integration), 0 Failures, 0 Warnings
 - **Platform Stack**: .NET 10.0, Entity Framework Core 10.0, SQL Server
-- **Next Phase**: Phase 7 (Payments & Gateway Integration)
+- **Next Phase**: Phase 8 (Customers & Reviews Modules)
 
 ---
 
@@ -52,6 +52,7 @@ Last updated: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules Com
   - `AddCatalogModule`
   - `AddPricingAndInventoryModules`
   - `AddPurchaseAndOrderSystem`
+  - `AddPaymentsAndOrderEnhancements`
 
 ### Phase 3: Identity, Access Management & Security System
 - [x] **Registration**: Validated customer registration with BCrypt hashing and email confirmation token generation.
@@ -133,43 +134,43 @@ Last updated: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules Com
   - **Stock Movements**: Inter-warehouse transfers (`StockMovement`) tracking dispatch, transit, completion, and cancellation.
 
 ### Phase 6: Cart, Checkout, Shipping, Promotions & Orders Modules
-- [x] **Cart Module**:
-  - `Cart` and `CartItem` aggregates supporting guest and registered customer carts.
-  - Cart operations: Add item, update quantity, remove item, apply coupon, remove coupon, clear cart.
-  - Guest to customer cart merger (`MergeWith`) upon customer authentication.
-  - Client prices are ignored; prices and stock availability are always dynamically resolved via `IPricingService` and `IInventoryService`.
-- [x] **Promotions & Coupons**:
-  - `Coupon` aggregate supporting percentage discounts, fixed amount discounts, minimum order threshold, maximum discount capping, usage limits, and time windows.
-  - Usage tracking: `TimesUsed` tracking and validation upon checkout.
-- [x] **Shipping Module**:
-  - `ShippingMethod` aggregate with base cost, estimated delivery days, active toggle, and free shipping threshold (`FreeAboveSubtotal`).
-  - `Address` ValueObject with complete immutability and equality semantics.
-- [x] **Orders Module**:
-  - `Order` Aggregate Root with immutable snapshot items (`OrderItem`), sequential human-readable `OrderNumber` (`ORD-yyyyMMdd-XXXX`), and audit state history (`OrderStatusHistory`).
-  - Lifecycle state machine: `PendingPayment` -> `PaymentConfirmed` -> `Processing` -> `Shipped` -> `Delivered`, plus `Cancelled` and `Refunded`.
-  - Invariant rules: Delivered and Shipped orders cannot be directly cancelled.
-- [x] **Checkout Module & Critical Business Rules**:
-  - **Price Security**: Client prices are strictly forbidden in requests; `CheckoutService` recalculates all variant base prices, scheduled discounts, taxes, and shipping fees via backend services.
-  - **Stock Verification & Immediate Reservation**: Stock is validated prior to order placement and reserved atomically in `ShopDbContext` with `ReferenceType: "Order"`.
-  - **Idempotency Protection**: Unique index on `[IdempotencyKey] IS NOT NULL`; repeat submissions return the existing order without creating duplicate orders or double reservations.
+- [x] **Cart Module**: `Cart` and `CartItem` aggregates with customer and guest cart merging, coupon application, dynamic backend price recalculations.
+- [x] **Promotions & Coupons**: `Coupon` aggregate supporting percentage and fixed discounts, minimum subtotal, usage limit, date windows.
+- [x] **Shipping Module**: `ShippingMethod` aggregate with cost, estimated days, free shipping threshold.
+- [x] **Checkout Module**: Idempotent order placement via `IdempotencyKey`, atomic stock reservation synchronization.
+
+### Phase 7: Orders & Payments Module
+- [x] **Order Domain Enhancements**:
+  - `OrderAddressSnapshot`: Complete immutable address snapshot frozen at order creation time.
+  - `OrderStatusHistory`: Audit log of all status transitions with comments and author.
+  - `OrderCancellation`: Snapshot ValueObject recording cancellation reason, timestamp, user, and refund necessity.
+  - `OrderNote`: Chronological customer-visible or internal administrative order notes.
+  - State machine: `PendingPayment` -> `Paid` -> `Processing` -> `Shipped` -> `Delivered`, plus `Cancelled` and `Refunded`.
+- [x] **Payment Architecture & Critical Rules**:
+  - **Order Status vs Payment Status**: Decoupled lifecycle. `OrderStatus` (`PendingPayment`, `Paid`, `Processing`, etc.) is distinct from `PaymentStatus` (`Pending`, `Authorized`, `Succeeded`, `Failed`, `Cancelled`, `PartiallyRefunded`, `Refunded`).
+  - **PCI-DSS Compliance**: No raw payment card numbers (PAN, CVV, PIN, expiry) are stored. Only masked references (e.g. `6037-99**-****-4321`) are retained.
+  - **Extensible Gateway Provider Architecture**: `IPaymentProvider` and `IPaymentProviderFactory` enabling seamless addition of gateways (ZarinPal, Stripe, PayPal, etc.).
+  - **Fake Payment Provider**: Fully-featured sandbox provider (`FakePaymentProvider`) simulating initiation, successful verification, failure simulation, invalid token handling, and refunds.
+  - **Idempotent Webhook/Callback Processing**: Calling callback endpoint multiple times returns existing result safely without double-charging or duplicate status transitions.
+  - **Server-to-Server Verification**: Callback verification is performed strictly on the backend.
+  - **Failed Payment Safety**: Gateway errors and rejections mark the payment as `Failed` while the order remains `PendingPayment` (allowing customer to retry payment).
   - **Inventory Synchronization**:
-    - Moving order to `PaymentConfirmed` or `Processing` automatically commits stock reservations.
-    - Cancelling an order automatically releases reserved stock back to available stock in the inventory ledger.
-  - Automatic cart clearing upon successful order placement.
+    - Payment success automatically transitions order to `Paid` and permanently commits stock reservations in the inventory ledger.
+    - Order cancellation automatically releases reserved stock back to available inventory.
+  - **Refund Processing**: Full or partial refunds updating `AmountRefunded` and transitioning payment to `Refunded` and order to `Refunded`.
 - [x] **Automated Tests**:
-  - 14 new Unit Tests in `CartDomainTests.cs` and `OrderDomainTests.cs`.
-  - 2 new comprehensive End-to-End Integration Tests in `PurchaseFlowTests.cs` covering full flow, idempotency, inventory reservation/release, and overselling protection.
-  - Total Solution Tests: 69 passed, 0 failed.
+  - 7 new Unit Tests in `PaymentDomainTests.cs`.
+  - 6 new End-to-End Integration Tests in `PaymentEndpointsTests.cs` (Successful flow, failed payment, duplicate callback idempotency, invalid callback, double payment prevention, order notes, and refunds).
+  - Total Solution Tests: 82 passed, 0 failed.
 
 ---
 
 ## In-Progress Requirements
-- [ ] Phase 7: Payments & Gateway Integration.
+- [ ] Phase 8: Customers & Reviews Modules.
 
 ---
 
 ## Pending Requirements
-- [ ] Phase 8: Customers & Reviews Modules
 - [ ] Phase 9: CMS, SEO, Notifications & Reporting Modules
 - [ ] Phase 10: Nuxt 4 Storefront Application
 - [ ] Phase 11: Vue 3 Admin Panel Application
@@ -178,7 +179,7 @@ Last updated: Phase 6 (Cart, Checkout, Shipping, Promotions & Orders Modules Com
 ---
 
 ## Failed Tests
-*0 failed tests (69 passed).*
+*0 failed tests (82 passed).*
 
 ---
 

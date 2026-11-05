@@ -43,7 +43,27 @@ public record OrderDetailDto(
     string? Notes,
     DateTime CreatedAtUtc,
     IReadOnlyList<OrderItemDto> Items,
-    IReadOnlyList<OrderStatusHistoryDto> StatusHistory);
+    IReadOnlyList<OrderStatusHistoryDto> StatusHistory,
+    OrderCancellationDto? Cancellation = null,
+    IReadOnlyList<OrderNoteDto>? OrderNotes = null);
+
+public record OrderCancellationDto(
+    string Reason,
+    DateTime CancelledAtUtc,
+    string? CancelledBy,
+    bool RefundRequired);
+
+public record OrderNoteDto(
+    Guid Id,
+    Guid OrderId,
+    string Note,
+    bool IsCustomerVisible,
+    DateTime CreatedAtUtc,
+    string? CreatedBy);
+
+public record AddOrderNoteRequestDto(
+    string Note,
+    bool IsCustomerVisible = true);
 
 public record OrderItemDto(
     Guid Id,
@@ -83,4 +103,6 @@ public interface IOrderService
     Task<Result<OrderDetailDto>> GetOrderByNumberAsync(string orderNumber, CancellationToken cancellationToken = default);
     Task<Result> CancelOrderAsync(Guid orderId, CancelOrderRequestDto request, CancellationToken cancellationToken = default);
     Task<Result> UpdateOrderStatusAsync(Guid orderId, OrderStatus newStatus, string? comment = null, CancellationToken cancellationToken = default);
+    Task<Result<OrderNoteDto>> AddOrderNoteAsync(Guid orderId, AddOrderNoteRequestDto request, CancellationToken cancellationToken = default);
+    Task<Result<IReadOnlyList<OrderNoteDto>>> GetOrderNotesAsync(Guid orderId, bool includeInternal = false, CancellationToken cancellationToken = default);
 }
