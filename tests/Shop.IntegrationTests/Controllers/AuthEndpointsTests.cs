@@ -185,4 +185,28 @@ public class AuthEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var loginResult = await loginResp.Content.ReadFromJsonAsync<ApiResponse<AuthResponseDto>>();
         loginResult!.Data!.User.EmailConfirmed.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task Register_WithDuplicateEmail_ShouldReturn409Conflict()
+    {
+        var email = $"duplicate_{Guid.NewGuid():N}@example.com";
+        var password = "SecurePassword123!";
+        var req = new RegisterRequestDto(email, password, "Ali", "Mohammadi", null);
+
+        var firstResp = await _client.PostAsJsonAsync("/api/v1/auth/register", req);
+        firstResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var secondResp = await _client.PostAsJsonAsync("/api/v1/auth/register", req);
+        secondResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Register_WithWeakPassword_ShouldReturn400BadRequest()
+    {
+        var email = $"weakpwd_{Guid.NewGuid():N}@example.com";
+        var req = new RegisterRequestDto(email, "123", "Short", "Password", null);
+
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", req);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

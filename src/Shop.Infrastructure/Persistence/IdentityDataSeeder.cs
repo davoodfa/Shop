@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shop.Application.Modules.Identity;
 using Shop.Domain.Modules.Identity;
@@ -13,6 +15,8 @@ public static class IdentityDataSeeder
         using var scope = serviceProvider.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasherService>();
+        var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        var environment = scope.ServiceProvider.GetService<IHostEnvironment>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("IdentityDataSeeder");
 
         try
@@ -80,10 +84,27 @@ public static class IdentityDataSeeder
 
             if (!adminExists)
             {
-                var adminEmail = "admin@shop.local";
+                var isProd = environment?.IsProduction() ?? false;
+                var adminEmail = configuration["SeedAdmin:Email"];
+                var adminPassword = configuration["SeedAdmin:Password"];
+
+                if (isProd)
+                {
+                    if (string.IsNullOrWhiteSpace(adminEmail) || string.IsNullOrWhiteSpace(adminPassword))
+                    {
+                        logger.LogWarning("Production environment detected: Default administrator was NOT seeded because 'SeedAdmin:Email' and 'SeedAdmin:Password' are not configured via secure environment variables.");
+                        return;
+                    }
+                }
+                else
+                {
+                    adminEmail = !string.IsNullOrWhiteSpace(adminEmail) ? adminEmail : "admin@shop.local";
+                    adminPassword = !string.IsNullOrWhiteSpace(adminPassword) ? adminPassword : "Admin@123456";
+                }
+
                 var defaultAdmin = User.Create(
                     adminEmail,
-                    hasher.HashPassword("Admin@123456"),
+                    hasher.HashPassword(adminPassword),
                     "System",
                     "Administrator",
                     "09120000000");
@@ -93,7 +114,7 @@ public static class IdentityDataSeeder
 
                 context.Users.Add(defaultAdmin);
                 await context.SaveChangesAsync();
-                logger.LogInformation("Seeded default SuperAdmin user: {Email}", adminEmail);
+                logger.LogInformation("Seeded SuperAdmin user: {Email}", adminEmail);
             }
         }
         catch (Exception ex)
