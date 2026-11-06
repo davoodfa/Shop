@@ -20,6 +20,7 @@ export const useApi = () => {
       body?: any
       params?: Record<string, any>
       headers?: Record<string, string>
+      timeout?: number
     } = {}
   ): Promise<T> => {
     const headers: Record<string, string> = {
@@ -38,7 +39,8 @@ export const useApi = () => {
         method: options.method || 'GET',
         body: options.body,
         params: options.params,
-        headers
+        headers,
+        timeout: options.timeout ?? 6000
       })
 
       if (response && typeof response === 'object' && 'isSuccess' in response) {
@@ -94,9 +96,13 @@ export const useApi = () => {
   }
 
   return {
-    get: <T>(endpoint: string, params?: Record<string, any>) => request<T>(endpoint, { method: 'GET', params }),
-    post: <T>(endpoint: string, body?: any) => request<T>(endpoint, { method: 'POST', body }),
-    put: <T>(endpoint: string, body?: any) => request<T>(endpoint, { method: 'PUT', body }),
-    delete: <T>(endpoint: string, params?: Record<string, any>) => request<T>(endpoint, { method: 'DELETE', params })
+    get: <T>(endpoint: string, params?: Record<string, any>, extra?: { headers?: Record<string, string>; timeout?: number }) =>
+      request<T>(endpoint, { method: 'GET', params, headers: extra?.headers, timeout: extra?.timeout }),
+    post: <T>(endpoint: string, body?: any, extra?: { headers?: Record<string, string>; timeout?: number }) =>
+      request<T>(endpoint, { method: 'POST', body, headers: extra?.headers, timeout: extra?.timeout }),
+    put: <T>(endpoint: string, body?: any, extra?: { headers?: Record<string, string>; timeout?: number }) =>
+      request<T>(endpoint, { method: 'PUT', body, headers: extra?.headers, timeout: extra?.timeout }),
+    delete: <T>(endpoint: string, params?: Record<string, any>, extra?: { headers?: Record<string, string>; timeout?: number }) =>
+      request<T>(endpoint, { method: 'DELETE', params, headers: extra?.headers, timeout: extra?.timeout })
   }
 }
