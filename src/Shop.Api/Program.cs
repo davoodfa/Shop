@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using Serilog;
+using Shop.Api.HealthChecks;
 using Shop.Api.Middlewares;
 using Shop.Application;
 using Shop.Infrastructure;
@@ -23,7 +24,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // 3. Add Controllers & API features
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database");
 
 // 4. Configure CORS
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
