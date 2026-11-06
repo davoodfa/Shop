@@ -305,4 +305,87 @@ public class CatalogEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var publicResp = await _client.GetAsync("/api/v1/storefront/catalog/products");
         publicResp.StatusCode.Should().Be(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Storefront_PersianSearch_WithArabicCharactersAndZwnj_ShouldMatchProducts()
+    {
+        // 1. Search with Arabic Kaf "كاله" should find Kalleh products (stored as "کاله")
+        var arabicKafResp = await _client.GetAsync("/api/v1/storefront/catalog/products?search=%D9%83%D8%A7%D9%84%D9%87"); // "كاله"
+        arabicKafResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var arabicKafResult = (await arabicKafResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
+        arabicKafResult.Items.Should().NotBeEmpty();
+        arabicKafResult.Items.Should().AllSatisfy(p => (p.Name + p.BrandName).Should().Contain("کاله"));
+
+        // 2. Search with regular space "گوجه فرنگی" should find "گوجه‌فرنگی" (stored with ZWNJ)
+        var spaceResp = await _client.GetAsync("/api/v1/storefront/catalog/products?search=" + Uri.EscapeDataString("گوجه فرنگی"));
+        spaceResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var spaceResult = (await spaceResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
+        spaceResult.Items.Should().NotBeEmpty();
+        spaceResult.Items.Should().Contain(p => p.Name.Contains("گوجه"));
+
+        // 3. Verify DTO compatibility properties: Price, CompareAtPrice, PrimaryCategoryName, IsAvailable
+        var firstItem = spaceResult.Items[0];
+        firstItem.Price.Should().Be(firstItem.BasePrice);
+        firstItem.PrimaryCategoryName.Should().NotBeNullOrWhiteSpace();
+        firstItem.IsAvailable.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Storefront_SearchAutocomplete_ShouldReturnMatchingProductsCategoriesAndBrands()
+    {
+        // 1. Autocomplete for "کاله"
+        var resp = await _client.GetAsync("/api/v1/storefront/catalog/search/autocomplete?q=" + Uri.EscapeDataString("کاله"));
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = (await resp.Content.ReadFromJsonAsync<ApiResponse<SearchAutocompleteResultDto>>())!.Data!;
+
+        result.Query.Should().Be("کاله");
+        result.Products.Should().NotBeEmpty();
+        result.Brands.Should().Contain(b => b.Name == "کاله");
+
+        // 2. Autocomplete with Arabic Kaf "كاله"
+        var arabicResp = await _client.GetAsync("/api/v1/storefront/catalog/search/autocomplete?q=" + Uri.EscapeDataString("كاله"));
+        arabicResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var arabicResult = (await arabicResp.Content.ReadFromJsonAsync<ApiResponse<SearchAutocompleteResultDto>>())!.Data!;
+        arabicResult.Products.Should().NotBeEmpty();
+
+        // 3. Autocomplete for category "میوه"
+        var catResp = await _client.GetAsync("/api/v1/storefront/catalog/search/autocomplete?q=" + Uri.EscapeDataString("میوه"));
+        catResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var catResult = (await catResp.Content.ReadFromJsonAsync<ApiResponse<SearchAutocompleteResultDto>>())!.Data!;
+        catResult.Categories.Should().Contain(c => c.Name.Contains("میوه"));
+    }
+
+    [Fact]
+    public async Task Storefront_FacetedFilters_InStock_OnSale_AndSorting_ShouldFilterCorrectly()
+    {
+        // 1. InStock filter
+        var inStockResp = await _client.GetAsync("/api/v1/storefront/catalog/products?inStock=true&pageSize=20");
+        inStockResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var inStockResult = (await inStockResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
+        inStockResult.Items.Should().NotBeEmpty();
+        inStockResult.Items.Should().AllSatisfy(p => p.IsAvailable.Should().BeTrue());
+
+        // 2. OnSale filter
+        var onSaleResp = await _client.GetAsync("/api/v1/storefront/catalog/products?onSale=true&pageSize=20");
+        onSaleResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var onSaleResult = (await onSaleResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
+        onSaleResult.Items.Should().NotBeEmpty();
+        onSaleResult.Items.Should().AllSatisfy(p =>
+        {
+            p.CompareAtPrice.Should().NotBeNull();
+            p.CompareAtPrice!.Value.Should().BeGreaterThan(p.BasePrice);
+        });
+
+        // 3. Sorting by Price Ascending
+        var priceAscResp = await _client.GetAsync("/api/v1/storefront/catalog/products?sortBy=price_asc&pageSize=10");
+        priceAscResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var priceAscResult = (await priceAscResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
+        priceAscResult.Items.Should().BeInAscendingOrder(p => p.BasePrice);
+
+        // 4. Sorting by Price Descending
+        var priceDescResp = await _client.GetAsync("/api/v1/storefront/catalog/products?sortBy=price_desc&pageSize=10");
+        priceDescResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var priceDescResult = (await priceDescResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
+        priceDescResult.Items.Should().BeInDescendingOrder(p => p.BasePrice);
+    }
 }

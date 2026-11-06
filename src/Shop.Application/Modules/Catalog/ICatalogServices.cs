@@ -8,6 +8,7 @@ public interface ICatalogService
     // Storefront queries
     Task<Result<PagedList<ProductSummaryDto>>> GetStorefrontProductsAsync(ProductQueryFilter filter, CancellationToken cancellationToken = default);
     Task<Result<ProductDetailDto>> GetStorefrontProductBySlugAsync(string slug, CancellationToken cancellationToken = default);
+    Task<Result<SearchAutocompleteResultDto>> SearchAutocompleteAsync(string query, int limit = 5, CancellationToken cancellationToken = default);
 
     // Admin product operations
     Task<Result<PagedList<ProductSummaryDto>>> GetAdminProductsAsync(AdminProductQueryFilter filter, CancellationToken cancellationToken = default);

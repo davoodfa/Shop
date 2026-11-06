@@ -8,12 +8,18 @@ public record ProductSummaryDto(
     string Name,
     string Slug,
     decimal BasePrice,
+    decimal? CompareAtPrice,
     string? MainImageUrl,
     string? BrandName,
+    string? PrimaryCategoryName,
     IReadOnlyList<string> Categories,
     ProductStatus Status,
     bool IsFeatured,
-    DateTime CreatedAtUtc);
+    bool IsAvailable,
+    DateTime CreatedAtUtc)
+{
+    public decimal Price => BasePrice;
+}
 
 public record ProductDetailDto(
     Guid Id,
@@ -33,7 +39,13 @@ public record ProductDetailDto(
     IReadOnlyList<ProductVariantDto> Variants,
     IReadOnlyList<ProductImageDto> Images,
     IReadOnlyList<ProductSpecificationDto> Specifications,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc)
+{
+    public decimal Price => BasePrice;
+    public decimal? CompareAtPrice => Variants.FirstOrDefault(v => v.CompareAtPrice.HasValue)?.CompareAtPrice;
+    public bool IsAvailable => Variants.Any(v => v.IsActive);
+    public string? PrimaryCategoryName => Categories.FirstOrDefault(c => c.IsPrimary)?.CategoryName ?? Categories.FirstOrDefault()?.CategoryName;
+}
 
 public record CreateProductRequestDto(
     string Name,
@@ -70,7 +82,9 @@ public record ProductQueryFilter(
     decimal? MinPrice = null,
     decimal? MaxPrice = null,
     bool? IsFeatured = null,
-    string? SortBy = null, // "price_asc", "price_desc", "newest", "name"
+    bool? InStock = null,
+    bool? OnSale = null,
+    string? SortBy = null, // "price_asc", "price_desc", "newest", "name", "popular"
     int PageNumber = 1,
     int PageSize = 20);
 
@@ -91,7 +105,11 @@ public record ProductVariantDto(
     decimal? CostPrice,
     double WeightKg,
     bool IsActive,
-    IReadOnlyList<VariantAttributeValueDto> Attributes);
+    IReadOnlyList<VariantAttributeValueDto> Attributes)
+{
+    public bool IsAvailable => IsActive;
+    public string Name => Attributes.Count > 0 ? string.Join(" / ", Attributes.Select(a => a.Value)) : Sku;
+}
 
 public record VariantAttributeValueDto(
     Guid AttributeId,
@@ -122,7 +140,10 @@ public record ProductImageDto(
     string Url,
     string? AltText,
     bool IsMain,
-    int DisplayOrder);
+    int DisplayOrder)
+{
+    public string ImageUrl => Url;
+}
 
 // Specification DTOs
 public record ProductSpecificationDto(
@@ -130,7 +151,11 @@ public record ProductSpecificationDto(
     string Group,
     string Name,
     string Value,
-    int DisplayOrder);
+    int DisplayOrder)
+{
+    public string Key => Name;
+    public string GroupName => Group;
+}
 
 public record SpecificationItemDto(
     string Group,
@@ -148,7 +173,10 @@ public record CategoryDto(
     Guid? ParentCategoryId,
     int DisplayOrder,
     bool IsActive,
-    int ProductsCount);
+    int ProductsCount)
+{
+    public string? IconUrl => ImageUrl;
+}
 
 public record CategoryTreeDto(
     Guid Id,
@@ -156,7 +184,10 @@ public record CategoryTreeDto(
     string Slug,
     string? ImageUrl,
     int DisplayOrder,
-    IReadOnlyList<CategoryTreeDto> Children);
+    IReadOnlyList<CategoryTreeDto> Children)
+{
+    public string? IconUrl => ImageUrl;
+}
 
 public record CreateCategoryRequestDto(
     string Name,
@@ -190,7 +221,10 @@ public record BrandDto(
     string? LogoUrl,
     string? WebsiteUrl,
     bool IsActive,
-    int ProductsCount);
+    int ProductsCount)
+{
+    public string? ImageUrl => LogoUrl;
+}
 
 public record CreateBrandRequestDto(
     string Name,
@@ -223,3 +257,31 @@ public record CreateAttributeRequestDto(
     string Name,
     string DisplayName,
     List<string>? InitialValues = null);
+
+// Autocomplete DTOs
+public record ProductSearchSuggestionDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    decimal Price,
+    decimal? CompareAtPrice,
+    string? ImageUrl,
+    string? CategoryName);
+
+public record CategorySearchSuggestionDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string? ImageUrl);
+
+public record BrandSearchSuggestionDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string? LogoUrl);
+
+public record SearchAutocompleteResultDto(
+    string Query,
+    IReadOnlyList<ProductSearchSuggestionDto> Products,
+    IReadOnlyList<CategorySearchSuggestionDto> Categories,
+    IReadOnlyList<BrandSearchSuggestionDto> Brands);

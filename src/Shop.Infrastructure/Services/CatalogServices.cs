@@ -498,8 +498,19 @@ public class CatalogService : ICatalogService
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var search = filter.Search.Trim().ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(search) || (p.ShortDescription != null && p.ShortDescription.ToLower().Contains(search)));
+            var variants = PersianTextNormalizer.GetSearchVariants(filter.Search);
+            if (variants.Count > 0)
+            {
+                var v1 = variants[0];
+                var v2 = variants.Count > 1 ? variants[1] : null;
+                var v3 = variants.Count > 2 ? variants[2] : null;
+
+                query = query.Where(p =>
+                    p.Name.Contains(v1) ||
+                    (p.ShortDescription != null && p.ShortDescription.Contains(v1)) ||
+                    (v2 != null && (p.Name.Contains(v2) || (p.ShortDescription != null && p.ShortDescription.Contains(v2)))) ||
+                    (v3 != null && (p.Name.Contains(v3) || (p.ShortDescription != null && p.ShortDescription.Contains(v3)))));
+            }
         }
 
         if (filter.CategoryId.HasValue)
@@ -542,12 +553,24 @@ public class CatalogService : ICatalogService
             query = query.Where(p => p.IsFeatured == filter.IsFeatured.Value);
         }
 
+        if (filter.InStock == true)
+        {
+            query = query.Where(p => p.Variants.Any(v => v.IsActive));
+        }
+
+        if (filter.OnSale == true)
+        {
+            query = query.Where(p => p.Variants.Any(v => v.CompareAtPrice != null && v.CompareAtPrice > v.Price));
+        }
+
         // Sorting
         query = filter.SortBy?.ToLowerInvariant() switch
         {
             "price_asc" => query.OrderBy(p => p.BasePrice),
             "price_desc" => query.OrderByDescending(p => p.BasePrice),
             "name" => query.OrderBy(p => p.Name),
+            "newest" => query.OrderByDescending(p => p.CreatedAtUtc),
+            "popular" => query.OrderByDescending(p => p.IsFeatured).ThenByDescending(p => p.CreatedAtUtc),
             _ => query.OrderByDescending(p => p.CreatedAtUtc)
         };
 
@@ -563,15 +586,85 @@ public class CatalogService : ICatalogService
                 p.Name,
                 p.Slug,
                 p.BasePrice,
+                p.Variants.OrderBy(v => v.Price).Select(v => v.CompareAtPrice).FirstOrDefault(),
                 p.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault(),
                 p.Brand != null ? p.Brand.Name : null,
+                p.ProductCategories.OrderBy(pc => !pc.IsPrimary).Select(pc => pc.Category.Name).FirstOrDefault(),
                 p.ProductCategories.Select(pc => pc.Category.Name).ToList(),
                 p.Status,
                 p.IsFeatured,
+                p.Variants.Any(v => v.IsActive),
                 p.CreatedAtUtc))
             .ToListAsync(cancellationToken);
 
         return Result<PagedList<ProductSummaryDto>>.Success(new PagedList<ProductSummaryDto>(items, totalCount, pageNumber, pageSize));
+    }
+
+    public async Task<Result<SearchAutocompleteResultDto>> SearchAutocompleteAsync(string query, int limit = 5, CancellationToken cancellationToken = default)
+    {
+        var clampedLimit = Math.Clamp(limit, 1, 20);
+        var variants = PersianTextNormalizer.GetSearchVariants(query);
+
+        if (variants.Count == 0)
+        {
+            return Result<SearchAutocompleteResultDto>.Success(new SearchAutocompleteResultDto(
+                query ?? string.Empty,
+                Array.Empty<ProductSearchSuggestionDto>(),
+                Array.Empty<CategorySearchSuggestionDto>(),
+                Array.Empty<BrandSearchSuggestionDto>()));
+        }
+
+        var v1 = variants[0];
+        var v2 = variants.Count > 1 ? variants[1] : null;
+        var v3 = variants.Count > 2 ? variants[2] : null;
+
+        var products = await _context.Products
+            .AsNoTracking()
+            .Where(p => p.Status == ProductStatus.Published &&
+                (p.Name.Contains(v1) ||
+                 (p.ShortDescription != null && p.ShortDescription.Contains(v1)) ||
+                 (v2 != null && (p.Name.Contains(v2) || (p.ShortDescription != null && p.ShortDescription.Contains(v2)))) ||
+                 (v3 != null && (p.Name.Contains(v3) || (p.ShortDescription != null && p.ShortDescription.Contains(v3))))))
+            .OrderByDescending(p => p.IsFeatured)
+            .ThenByDescending(p => p.CreatedAtUtc)
+            .Take(clampedLimit)
+            .Select(p => new ProductSearchSuggestionDto(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.BasePrice,
+                p.Variants.OrderBy(v => v.Price).Select(v => v.CompareAtPrice).FirstOrDefault(),
+                p.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault(),
+                p.ProductCategories.OrderBy(pc => !pc.IsPrimary).Select(pc => pc.Category.Name).FirstOrDefault()))
+            .ToListAsync(cancellationToken);
+
+        var categories = await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.IsActive &&
+                (c.Name.Contains(v1) ||
+                 (v2 != null && c.Name.Contains(v2)) ||
+                 (v3 != null && c.Name.Contains(v3))))
+            .OrderBy(c => c.DisplayOrder)
+            .Take(clampedLimit)
+            .Select(c => new CategorySearchSuggestionDto(c.Id, c.Name, c.Slug, c.ImageUrl))
+            .ToListAsync(cancellationToken);
+
+        var brands = await _context.Brands
+            .AsNoTracking()
+            .Where(b => b.IsActive &&
+                (b.Name.Contains(v1) ||
+                 (v2 != null && b.Name.Contains(v2)) ||
+                 (v3 != null && b.Name.Contains(v3))))
+            .OrderBy(b => b.Name)
+            .Take(clampedLimit)
+            .Select(b => new BrandSearchSuggestionDto(b.Id, b.Name, b.Slug, b.LogoUrl))
+            .ToListAsync(cancellationToken);
+
+        return Result<SearchAutocompleteResultDto>.Success(new SearchAutocompleteResultDto(
+            query,
+            products,
+            categories,
+            brands));
     }
 
     public async Task<Result<ProductDetailDto>> GetStorefrontProductBySlugAsync(string slug, CancellationToken cancellationToken = default)
@@ -600,8 +693,19 @@ public class CatalogService : ICatalogService
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var search = filter.Search.Trim().ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(search) || p.Slug.ToLower().Contains(search));
+            var variants = PersianTextNormalizer.GetSearchVariants(filter.Search);
+            if (variants.Count > 0)
+            {
+                var v1 = variants[0];
+                var v2 = variants.Count > 1 ? variants[1] : null;
+                var v3 = variants.Count > 2 ? variants[2] : null;
+
+                query = query.Where(p =>
+                    p.Name.Contains(v1) ||
+                    p.Slug.Contains(v1) ||
+                    (v2 != null && (p.Name.Contains(v2) || p.Slug.Contains(v2))) ||
+                    (v3 != null && (p.Name.Contains(v3) || p.Slug.Contains(v3))));
+            }
         }
 
         if (filter.CategoryId.HasValue)
@@ -633,11 +737,14 @@ public class CatalogService : ICatalogService
                 p.Name,
                 p.Slug,
                 p.BasePrice,
+                p.Variants.OrderBy(v => v.Price).Select(v => v.CompareAtPrice).FirstOrDefault(),
                 p.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault(),
                 p.Brand != null ? p.Brand.Name : null,
+                p.ProductCategories.OrderBy(pc => !pc.IsPrimary).Select(pc => pc.Category.Name).FirstOrDefault(),
                 p.ProductCategories.Select(pc => pc.Category.Name).ToList(),
                 p.Status,
                 p.IsFeatured,
+                p.Variants.Any(v => v.IsActive),
                 p.CreatedAtUtc))
             .ToListAsync(cancellationToken);
 

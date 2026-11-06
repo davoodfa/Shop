@@ -56,4 +56,12 @@ public class CatalogController : ApiController
         var result = await _brandService.GetAllBrandsAsync(includeInactive: false, cancellationToken);
         return HandleResult(result);
     }
+
+    [HttpGet("search/autocomplete")]
+    [ProducesResponseType(typeof(ApiResponse<SearchAutocompleteResultDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> SearchAutocomplete([FromQuery] string? q, [FromQuery] int limit = 5, CancellationToken cancellationToken = default)
+    {
+        var result = await _catalogService.SearchAutocompleteAsync(q ?? string.Empty, limit, cancellationToken);
+        return HandleResult(result);
+    }
 }
