@@ -291,74 +291,92 @@ public class InventoryService : IInventoryService
 
         try
         {
-            var targetWarehouse = await ResolveWarehouseAsync(request.WarehouseId, cancellationToken);
-            if (targetWarehouse is null)
+            const int maxRetries = 3;
+            for (var attempt = 1; attempt <= maxRetries; attempt++)
             {
-                return Error.NotFound("Warehouse.NotFound", "No available warehouse found for reservation.");
+                try
+                {
+                    var targetWarehouse = await ResolveWarehouseAsync(request.WarehouseId, cancellationToken);
+                    if (targetWarehouse is null)
+                    {
+                        return Error.NotFound("Warehouse.NotFound", "No available warehouse found for reservation.");
+                    }
+
+                    var stockItem = await _context.StockItems
+                        .FirstOrDefaultAsync(s => s.ProductVariantId == request.ProductVariantId && s.WarehouseId == targetWarehouse.Id, cancellationToken);
+
+                    if (stockItem is null)
+                    {
+                        return Error.Validation("Stock.Unavailable", $"No stock available for variant '{request.ProductVariantId}'.");
+                    }
+
+                    // Invariant check: Prevent overselling
+                    if (!stockItem.AllowNegativeStock && stockItem.QuantityAvailable < request.Quantity)
+                    {
+                        return Error.Validation(
+                            "Stock.Insufficient",
+                            $"Insufficient available stock. Available: {stockItem.QuantityAvailable}, Requested: {request.Quantity}.");
+                    }
+
+                    stockItem.Reserve(request.Quantity);
+
+                    var now = _dateTimeProvider.UtcNow;
+                    var expiresAt = now.AddMinutes(request.ExpiryMinutes);
+                    var referenceId = string.IsNullOrWhiteSpace(request.ReferenceId) ? Guid.NewGuid().ToString("N") : request.ReferenceId;
+
+                    var reservation = StockReservation.Create(
+                        stockItemId: stockItem.Id,
+                        productVariantId: request.ProductVariantId,
+                        warehouseId: targetWarehouse.Id,
+                        quantity: request.Quantity,
+                        referenceType: request.ReferenceType,
+                        referenceId: referenceId,
+                        expiresAtUtc: expiresAt);
+
+                    _context.StockReservations.Add(reservation);
+
+                    // Record in ledger
+                    var ledgerEntry = StockLedgerEntry.Create(
+                        stockItemId: stockItem.Id,
+                        warehouseId: targetWarehouse.Id,
+                        productVariantId: request.ProductVariantId,
+                        sku: stockItem.Sku,
+                        entryType: StockLedgerEntryType.ReservationPlaced,
+                        quantityChange: 0,
+                        quantityOnHandAfter: stockItem.QuantityOnHand,
+                        quantityReservedAfter: stockItem.QuantityReserved,
+                        referenceType: request.ReferenceType,
+                        referenceId: referenceId,
+                        reason: $"Reservation for {request.ReferenceType} #{referenceId}",
+                        userId: _currentUserService.UserId?.ToString());
+
+                    _context.StockLedgerEntries.Add(ledgerEntry);
+                    await _context.SaveChangesAsync(cancellationToken);
+
+                    var dto = new StockReservationDto(
+                        reservation.Id,
+                        reservation.ProductVariantId,
+                        reservation.WarehouseId,
+                        reservation.Quantity,
+                        reservation.ReferenceType,
+                        reservation.ReferenceId,
+                        reservation.ExpiresAtUtc,
+                        reservation.Status);
+
+                    return Result<StockReservationDto>.Success(dto);
+                }
+                catch (DbUpdateConcurrencyException) when (attempt < maxRetries)
+                {
+                    _context.ChangeTracker.Clear();
+                    await Task.Delay(20 * attempt, cancellationToken);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return Error.Conflict("Stock.ConcurrencyConflict", "Failed to reserve stock due to high concurrent demand. Please try again.");
+                }
             }
 
-            var stockItem = await _context.StockItems
-                .FirstOrDefaultAsync(s => s.ProductVariantId == request.ProductVariantId && s.WarehouseId == targetWarehouse.Id, cancellationToken);
-
-            if (stockItem is null)
-            {
-                return Error.Validation("Stock.Unavailable", $"No stock available for variant '{request.ProductVariantId}'.");
-            }
-
-            // Invariant check: Prevent overselling
-            if (!stockItem.AllowNegativeStock && stockItem.QuantityAvailable < request.Quantity)
-            {
-                return Error.Validation(
-                    "Stock.Insufficient",
-                    $"Insufficient available stock. Available: {stockItem.QuantityAvailable}, Requested: {request.Quantity}.");
-            }
-
-            stockItem.Reserve(request.Quantity);
-
-            var now = _dateTimeProvider.UtcNow;
-            var expiresAt = now.AddMinutes(request.ExpiryMinutes);
-            var referenceId = string.IsNullOrWhiteSpace(request.ReferenceId) ? Guid.NewGuid().ToString("N") : request.ReferenceId;
-
-            var reservation = StockReservation.Create(
-                stockItemId: stockItem.Id,
-                productVariantId: request.ProductVariantId,
-                warehouseId: targetWarehouse.Id,
-                quantity: request.Quantity,
-                referenceType: request.ReferenceType,
-                referenceId: referenceId,
-                expiresAtUtc: expiresAt);
-
-            _context.StockReservations.Add(reservation);
-
-            // Record in ledger
-            var ledgerEntry = StockLedgerEntry.Create(
-                stockItemId: stockItem.Id,
-                warehouseId: targetWarehouse.Id,
-                productVariantId: request.ProductVariantId,
-                sku: stockItem.Sku,
-                entryType: StockLedgerEntryType.ReservationPlaced,
-                quantityChange: 0,
-                quantityOnHandAfter: stockItem.QuantityOnHand,
-                quantityReservedAfter: stockItem.QuantityReserved,
-                referenceType: request.ReferenceType,
-                referenceId: referenceId,
-                reason: $"Reservation for {request.ReferenceType} #{referenceId}",
-                userId: _currentUserService.UserId?.ToString());
-
-            _context.StockLedgerEntries.Add(ledgerEntry);
-            await _context.SaveChangesAsync(cancellationToken);
-
-            var dto = new StockReservationDto(
-                reservation.Id,
-                reservation.ProductVariantId,
-                reservation.WarehouseId,
-                reservation.Quantity,
-                reservation.ReferenceType,
-                reservation.ReferenceId,
-                reservation.ExpiresAtUtc,
-                reservation.Status);
-
-            return Result<StockReservationDto>.Success(dto);
+            return Error.Conflict("Stock.ConcurrencyConflict", "Failed to complete reservation due to concurrency.");
         }
         finally
         {
@@ -368,74 +386,122 @@ public class InventoryService : IInventoryService
 
     public async Task<Result> CommitReservationAsync(Guid reservationId, CancellationToken cancellationToken = default)
     {
-        var reservation = await _context.StockReservations.FirstOrDefaultAsync(r => r.Id == reservationId, cancellationToken);
-        if (reservation is null)
+        const int maxRetries = 3;
+        for (var attempt = 1; attempt <= maxRetries; attempt++)
         {
-            return Error.NotFound("Reservation.NotFound", $"Reservation with id '{reservationId}' was not found.");
+            try
+            {
+                var reservation = await _context.StockReservations.FirstOrDefaultAsync(r => r.Id == reservationId, cancellationToken);
+                if (reservation is null)
+                {
+                    return Error.NotFound("Reservation.NotFound", $"Reservation with id '{reservationId}' was not found.");
+                }
+
+                if (reservation.Status != StockReservationStatus.Active)
+                {
+                    // Already committed or released
+                    return Result.Success();
+                }
+
+                var stockItem = await _context.StockItems.FirstOrDefaultAsync(s => s.Id == reservation.StockItemId, cancellationToken);
+                if (stockItem is null)
+                {
+                    return Error.NotFound("Stock.ItemNotFound", "Associated stock item was not found.");
+                }
+
+                reservation.Commit();
+                stockItem.CommitReservation(reservation.Quantity);
+
+                var ledgerEntry = StockLedgerEntry.Create(
+                    stockItemId: stockItem.Id,
+                    warehouseId: stockItem.WarehouseId,
+                    productVariantId: stockItem.ProductVariantId,
+                    sku: stockItem.Sku,
+                    entryType: StockLedgerEntryType.ReservationCommitted,
+                    quantityChange: -reservation.Quantity,
+                    quantityOnHandAfter: stockItem.QuantityOnHand,
+                    quantityReservedAfter: stockItem.QuantityReserved,
+                    referenceType: reservation.ReferenceType,
+                    referenceId: reservation.ReferenceId,
+                    reason: $"Committed reservation #{reservation.Id}",
+                    userId: _currentUserService.UserId?.ToString());
+
+                _context.StockLedgerEntries.Add(ledgerEntry);
+                await _context.SaveChangesAsync(cancellationToken);
+
+                return Result.Success();
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < maxRetries)
+            {
+                _context.ChangeTracker.Clear();
+                await Task.Delay(20 * attempt, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Error.Conflict("Stock.ConcurrencyConflict", "Failed to commit reservation due to high concurrent demand.");
+            }
         }
-
-        var stockItem = await _context.StockItems.FirstOrDefaultAsync(s => s.Id == reservation.StockItemId, cancellationToken);
-        if (stockItem is null)
-        {
-            return Error.NotFound("Stock.ItemNotFound", "Associated stock item was not found.");
-        }
-
-        reservation.Commit();
-        stockItem.CommitReservation(reservation.Quantity);
-
-        var ledgerEntry = StockLedgerEntry.Create(
-            stockItemId: stockItem.Id,
-            warehouseId: stockItem.WarehouseId,
-            productVariantId: stockItem.ProductVariantId,
-            sku: stockItem.Sku,
-            entryType: StockLedgerEntryType.ReservationCommitted,
-            quantityChange: -reservation.Quantity,
-            quantityOnHandAfter: stockItem.QuantityOnHand,
-            quantityReservedAfter: stockItem.QuantityReserved,
-            referenceType: reservation.ReferenceType,
-            referenceId: reservation.ReferenceId,
-            reason: $"Committed reservation #{reservation.Id}",
-            userId: _currentUserService.UserId?.ToString());
-
-        _context.StockLedgerEntries.Add(ledgerEntry);
-        await _context.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }
 
     public async Task<Result> ReleaseReservationAsync(Guid reservationId, CancellationToken cancellationToken = default)
     {
-        var reservation = await _context.StockReservations.FirstOrDefaultAsync(r => r.Id == reservationId, cancellationToken);
-        if (reservation is null)
+        const int maxRetries = 3;
+        for (var attempt = 1; attempt <= maxRetries; attempt++)
         {
-            return Error.NotFound("Reservation.NotFound", $"Reservation with id '{reservationId}' was not found.");
+            try
+            {
+                var reservation = await _context.StockReservations.FirstOrDefaultAsync(r => r.Id == reservationId, cancellationToken);
+                if (reservation is null)
+                {
+                    return Error.NotFound("Reservation.NotFound", $"Reservation with id '{reservationId}' was not found.");
+                }
+
+                if (reservation.Status != StockReservationStatus.Active)
+                {
+                    // Already released, committed, or expired
+                    return Result.Success();
+                }
+
+                var stockItem = await _context.StockItems.FirstOrDefaultAsync(s => s.Id == reservation.StockItemId, cancellationToken);
+                if (stockItem is null)
+                {
+                    return Error.NotFound("Stock.ItemNotFound", "Associated stock item was not found.");
+                }
+
+                reservation.Release();
+                stockItem.ReleaseReservation(reservation.Quantity);
+
+                var ledgerEntry = StockLedgerEntry.Create(
+                    stockItemId: stockItem.Id,
+                    warehouseId: stockItem.WarehouseId,
+                    productVariantId: stockItem.ProductVariantId,
+                    sku: stockItem.Sku,
+                    entryType: StockLedgerEntryType.ReservationReleased,
+                    quantityChange: 0,
+                    quantityOnHandAfter: stockItem.QuantityOnHand,
+                    quantityReservedAfter: stockItem.QuantityReserved,
+                    referenceType: reservation.ReferenceType,
+                    referenceId: reservation.ReferenceId,
+                    reason: $"Released reservation #{reservation.Id}",
+                    userId: _currentUserService.UserId?.ToString());
+
+                _context.StockLedgerEntries.Add(ledgerEntry);
+                await _context.SaveChangesAsync(cancellationToken);
+
+                return Result.Success();
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < maxRetries)
+            {
+                _context.ChangeTracker.Clear();
+                await Task.Delay(20 * attempt, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Error.Conflict("Stock.ConcurrencyConflict", "Failed to release reservation due to high concurrent demand.");
+            }
         }
-
-        var stockItem = await _context.StockItems.FirstOrDefaultAsync(s => s.Id == reservation.StockItemId, cancellationToken);
-        if (stockItem is null)
-        {
-            return Error.NotFound("Stock.ItemNotFound", "Associated stock item was not found.");
-        }
-
-        reservation.Release();
-        stockItem.ReleaseReservation(reservation.Quantity);
-
-        var ledgerEntry = StockLedgerEntry.Create(
-            stockItemId: stockItem.Id,
-            warehouseId: stockItem.WarehouseId,
-            productVariantId: stockItem.ProductVariantId,
-            sku: stockItem.Sku,
-            entryType: StockLedgerEntryType.ReservationReleased,
-            quantityChange: 0,
-            quantityOnHandAfter: stockItem.QuantityOnHand,
-            quantityReservedAfter: stockItem.QuantityReserved,
-            referenceType: reservation.ReferenceType,
-            referenceId: reservation.ReferenceId,
-            reason: $"Released reservation #{reservation.Id}",
-            userId: _currentUserService.UserId?.ToString());
-
-        _context.StockLedgerEntries.Add(ledgerEntry);
-        await _context.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

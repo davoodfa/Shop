@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Shop.Application.Common;
 using Shop.Application.Modules.Pricing;
 using Shop.Domain.Modules.Pricing;
@@ -10,12 +11,14 @@ public class PricingService : IPricingService
 {
     private readonly ShopDbContext _context;
     private readonly IDateTimeProvider _dateTimeProvider;
-    private const string StoreCurrency = "USD";
+    private readonly string _storeCurrency;
+    private const string DefaultCurrency = "USD";
 
-    public PricingService(ShopDbContext context, IDateTimeProvider dateTimeProvider)
+    public PricingService(ShopDbContext context, IDateTimeProvider dateTimeProvider, IConfiguration? configuration = null)
     {
         _context = context;
         _dateTimeProvider = dateTimeProvider;
+        _storeCurrency = configuration?["Store:Currency"] ?? DefaultCurrency;
     }
 
     public async Task<Result<CalculatedPriceDto>> CalculatePriceAsync(Guid productVariantId, CancellationToken cancellationToken = default)
@@ -101,7 +104,7 @@ public class PricingService : IPricingService
             TaxAmount: Math.Round(taxAmount, 2, MidpointRounding.AwayFromZero),
             TaxRatePercentage: taxRate,
             FinalPrice: Math.Round(finalPrice, 2, MidpointRounding.AwayFromZero),
-            Currency: StoreCurrency,
+            Currency: _storeCurrency,
             AppliedRuleName: appliedRuleName,
             AppliedTaxRuleName: appliedTaxRuleName);
 
