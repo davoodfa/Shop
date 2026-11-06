@@ -1,0 +1,17 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 450" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgrad_banner-hero-discount" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e40af" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="450" rx="28" fill="url(#bgrad_banner-hero-discount)" />
+  <circle cx="1050" cy="225" r="160" fill="white" fill-opacity="0.1" />
+  <text x="1050" y="265" font-size="130" text-anchor="middle">🥛</text>
+  <rect x="80" y="80" width="180" height="38" rx="19" fill="white" fill-opacity="0.2" />
+  <text x="170" y="104" font-family="Vazirmatn, Tahoma, sans-serif" font-size="15" font-weight="bold" fill="white" text-anchor="middle">سوپرمارکت تازهچین</text>
+  <text x="80" y="190" font-family="Vazirmatn, Tahoma, sans-serif" font-size="44" font-weight="900" fill="white" direction="rtl">جشنواره تخفیف‌های پروتئین و لبنیات</text>
+  <text x="80" y="250" font-family="Vazirmatn, Tahoma, sans-serif" font-size="22" font-weight="400" fill="#f0fdf4" direction="rtl">تا ۳۰٪ تخفیف روی منتخب محصولات کاله، میهن و پگاه</text>
+  <rect x="80" y="310" width="200" height="54" rx="16" fill="white" />
+  <text x="180" y="344" font-family="Vazirmatn, Tahoma, sans-serif" font-size="18" font-weight="bold" fill="#1e40af" text-anchor="middle">مشاهده محصولات</text>
+</svg>

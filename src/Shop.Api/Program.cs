@@ -112,6 +112,7 @@ using (var scope = app.Services.CreateScope())
 
 await Shop.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(app.Services);
 await Shop.Infrastructure.Persistence.CmsAndSeoDataSeeder.SeedAsync(app.Services);
+await Shop.Infrastructure.Persistence.GroceryDemoDataSeeder.SeedAsync(app.Services);
 
 app.Run();
 
