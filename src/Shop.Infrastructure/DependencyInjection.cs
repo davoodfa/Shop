@@ -136,6 +136,7 @@ public static class DependencyInjection
 
         // 9. Payment System
         services.AddScoped<IPaymentProvider, FakePaymentProvider>();
+        services.AddScoped<IPaymentProvider, ZarinPalPaymentProvider>();
         services.AddScoped<IPaymentProviderFactory, PaymentProviderFactory>();
         services.AddScoped<IPaymentService, PaymentService>();
 

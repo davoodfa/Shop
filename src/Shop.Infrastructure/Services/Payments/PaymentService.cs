@@ -131,7 +131,7 @@ public class PaymentService : IPaymentService
     }
 
     public async Task<Result<PaymentVerificationResponseDto>> ProcessCallbackAsync(
-        string providerName,
+        string? providerName,
         PaymentCallbackRequestDto request,
         CancellationToken cancellationToken = default)
     {
@@ -166,8 +166,9 @@ public class PaymentService : IPaymentService
                 ErrorMessage: null);
         }
 
-        // 2. Resolve Provider
-        var providerResult = _providerFactory.GetProvider(providerName);
+        // 2. Resolve Provider (fallback to payment's chosen provider if not passed in route)
+        var effectiveProvider = !string.IsNullOrWhiteSpace(providerName) ? providerName : payment.ProviderName;
+        var providerResult = _providerFactory.GetProvider(effectiveProvider);
         if (providerResult.IsFailure)
         {
             return Result.Failure<PaymentVerificationResponseDto>(providerResult.Error);

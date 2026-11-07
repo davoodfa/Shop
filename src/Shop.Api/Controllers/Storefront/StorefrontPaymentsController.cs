@@ -43,13 +43,15 @@ public class StorefrontPaymentsController : ApiController
         return HandleResult(result);
     }
 
+    [HttpGet("callback")]
     [HttpGet("callback/{providerName}")]
+    [HttpPost("callback")]
     [HttpPost("callback/{providerName}")]
     [ProducesResponseType(typeof(ApiResponse<PaymentVerificationResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult> ProcessCallback(
-        string providerName,
+        string? providerName,
         [FromQuery] string? authority,
         [FromQuery] string? status,
         [FromQuery] string? referenceId,

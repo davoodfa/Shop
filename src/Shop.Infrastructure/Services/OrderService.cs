@@ -147,8 +147,20 @@ public class OrderService : IOrderService
             return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
         }
 
+        var prevStatus = order.Status;
+        if (prevStatus == OrderStatus.Delivered || prevStatus == OrderStatus.Shipped)
+        {
+            return Error.Validation("Order.CannotCancel", $"Cannot cancel order in status '{prevStatus}'.");
+        }
+
+        if (prevStatus == OrderStatus.Cancelled)
+        {
+            return Error.Validation("Order.AlreadyCancelled", "Order is already cancelled.");
+        }
+
         var currentUserId = _currentUserService.UserId?.ToString();
-        order.Cancel(request.Reason, currentUserId);
+        var refundRequired = prevStatus == OrderStatus.Paid || prevStatus == OrderStatus.Processing;
+        order.Cancel(request.Reason, currentUserId, refundRequired);
 
         // Sync with Inventory: Release any active stock reservations for this order
         var orderRefId = order.Id.ToString();
@@ -159,6 +171,19 @@ public class OrderService : IOrderService
         foreach (var res in reservations)
         {
             await _inventoryService.ReleaseReservationAsync(res.Id, cancellationToken);
+        }
+
+        // Restock committed inventory if order was already paid or in processing
+        if (prevStatus == OrderStatus.Paid || prevStatus == OrderStatus.Processing)
+        {
+            foreach (var item in order.Items)
+            {
+                await _inventoryService.ReceiveStockAsync(
+                    item.ProductVariantId,
+                    warehouseId: null,
+                    new StockReceiveRequestDto(item.Quantity, $"Restocked from cancelled order {order.OrderNumber}"),
+                    cancellationToken);
+            }
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -177,6 +202,12 @@ public class OrderService : IOrderService
             return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
         }
 
+        if (!order.CanTransitionTo(newStatus))
+        {
+            return Error.Validation("Order.InvalidStatusTransition", $"Cannot transition order from '{order.Status}' to '{newStatus}'.");
+        }
+
+        var prevStatus = order.Status;
         var currentUserId = _currentUserService.UserId?.ToString();
         order.ChangeStatus(newStatus, comment, currentUserId);
 
@@ -204,6 +235,19 @@ public class OrderService : IOrderService
             foreach (var res in reservations)
             {
                 await _inventoryService.ReleaseReservationAsync(res.Id, cancellationToken);
+            }
+
+            // Restock if committed
+            if (prevStatus == OrderStatus.Paid || prevStatus == OrderStatus.Processing)
+            {
+                foreach (var item in order.Items)
+                {
+                    await _inventoryService.ReceiveStockAsync(
+                        item.ProductVariantId,
+                        warehouseId: null,
+                        new StockReceiveRequestDto(item.Quantity, $"Restocked from cancelled order {order.OrderNumber}"),
+                        cancellationToken);
+                }
             }
         }
 

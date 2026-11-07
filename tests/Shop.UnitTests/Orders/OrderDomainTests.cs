@@ -146,11 +146,42 @@ public class OrderDomainTests
             taxAmount: 10m,
             totalAmount: 120m);
 
+        // Move through valid order lifecycle to Delivered
+        order.ChangeStatus(OrderStatus.Paid, "Paid");
+        order.ChangeStatus(OrderStatus.Processing, "Processing");
+        order.ChangeStatus(OrderStatus.Shipped, "Shipped");
         order.ChangeStatus(OrderStatus.Delivered, "Delivered");
 
         var act = () => order.Cancel("Too late to cancel");
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*Delivered*");
+    }
+
+    [Fact]
+    public void Order_InvalidStatusTransition_ShouldThrowInvalidOperationException()
+    {
+        var address = CreateSampleAddress();
+        var order = Order.Create(
+            orderNumber: "ORD-20261105-0006",
+            customerEmail: "test@example.com",
+            shippingAddress: address,
+            shippingMethodName: "Standard",
+            shippingFee: 10m,
+            subtotal: 100m,
+            discountAmount: 0m,
+            taxAmount: 10m,
+            totalAmount: 120m);
+
+        order.Cancel("Cancelled");
+
+        // Cannot move from Cancelled to Shipped or Paid
+        var act1 = () => order.ChangeStatus(OrderStatus.Shipped);
+        act1.Should().Throw<InvalidOperationException>()
+            .WithMessage("*Invalid order status transition*");
+
+        var act2 = () => order.ChangeStatus(OrderStatus.Paid);
+        act2.Should().Throw<InvalidOperationException>()
+            .WithMessage("*Invalid order status transition*");
     }
 
     [Fact]

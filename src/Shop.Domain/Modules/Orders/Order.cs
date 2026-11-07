@@ -206,9 +206,42 @@ public class Order : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
         return orderNote;
     }
 
+    public bool CanTransitionTo(OrderStatus newStatus)
+    {
+        if (Status == newStatus) return true;
+
+        return (Status, newStatus) switch
+        {
+            (OrderStatus.PendingPayment, OrderStatus.Paid) => true,
+            (OrderStatus.PendingPayment, OrderStatus.Cancelled) => true,
+
+            (OrderStatus.Paid, OrderStatus.Processing) => true,
+            (OrderStatus.Paid, OrderStatus.Shipped) => true,
+            (OrderStatus.Paid, OrderStatus.Cancelled) => true,
+            (OrderStatus.Paid, OrderStatus.Refunded) => true,
+
+            (OrderStatus.Processing, OrderStatus.Shipped) => true,
+            (OrderStatus.Processing, OrderStatus.Cancelled) => true,
+            (OrderStatus.Processing, OrderStatus.Refunded) => true,
+
+            (OrderStatus.Shipped, OrderStatus.Delivered) => true,
+            (OrderStatus.Shipped, OrderStatus.Cancelled) => true,
+            (OrderStatus.Shipped, OrderStatus.Refunded) => true,
+
+            (OrderStatus.Delivered, OrderStatus.Refunded) => true,
+
+            _ => false
+        };
+    }
+
     public void ChangeStatus(OrderStatus newStatus, string? comment = null, string? changedBy = null)
     {
         if (Status == newStatus) return;
+
+        if (!CanTransitionTo(newStatus))
+        {
+            throw new InvalidOperationException($"Invalid order status transition from '{Status}' to '{newStatus}'.");
+        }
 
         var prev = Status;
         Status = newStatus;
