@@ -44,6 +44,9 @@ public class User : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
     private readonly List<RefreshToken> _refreshTokens = new();
     public IReadOnlyCollection<RefreshToken> RefreshTokens => _refreshTokens;
 
+    private readonly List<CustomerAddress> _addresses = new();
+    public IReadOnlyCollection<CustomerAddress> Addresses => _addresses;
+
     private User() { }
 
     public static User Create(string email, string passwordHash, string firstName, string lastName, string? phoneNumber = null)

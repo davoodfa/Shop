@@ -65,6 +65,15 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Navigation(u => u.RefreshTokens)
             .HasField("_refreshTokens")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(u => u.Addresses)
+            .WithOne(a => a.User)
+            .HasForeignKey(a => a.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(u => u.Addresses)
+            .HasField("_addresses")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 
@@ -161,5 +170,58 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
         builder.HasOne(rp => rp.Role)
             .WithMany(r => r.Permissions)
             .HasForeignKey(rp => rp.RoleId);
+    }
+}
+
+public class CustomerAddressConfiguration : IEntityTypeConfiguration<CustomerAddress>
+{
+    public void Configure(EntityTypeBuilder<CustomerAddress> builder)
+    {
+        builder.ToTable("CustomerAddresses");
+
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+
+        builder.Property(a => a.Title)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(a => a.FullName)
+            .IsRequired()
+            .HasMaxLength(150);
+
+        builder.Property(a => a.PhoneNumber)
+            .IsRequired()
+            .HasMaxLength(30);
+
+        builder.Property(a => a.Country)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(a => a.StateOrProvince)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(a => a.City)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.Property(a => a.StreetLine1)
+            .IsRequired()
+            .HasMaxLength(300);
+
+        builder.Property(a => a.StreetLine2)
+            .HasMaxLength(200);
+
+        builder.Property(a => a.PostalCode)
+            .IsRequired()
+            .HasMaxLength(20);
+
+        builder.HasOne(a => a.User)
+            .WithMany(u => u.Addresses)
+            .HasForeignKey(a => a.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(a => a.UserId);
     }
 }

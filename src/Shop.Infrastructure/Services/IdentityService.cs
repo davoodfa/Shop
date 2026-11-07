@@ -337,6 +337,40 @@ public class IdentityService : IIdentityService
             permissions);
     }
 
+    public async Task<Result<CurrentUserDto>> UpdateProfileAsync(Guid userId, UpdateProfileRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var user = await _context.Users
+            .Include(u => u.UserRoles)
+            .ThenInclude(ur => ur.Role)
+            .ThenInclude(r => r.Permissions)
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null)
+        {
+            return Error.NotFound("User.NotFound", "User not found.");
+        }
+
+        user.UpdateProfile(request.FirstName, request.LastName, request.PhoneNumber);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var roles = user.UserRoles.Select(ur => ur.Role.Name).Distinct().ToList();
+        var permissions = user.UserRoles
+            .SelectMany(ur => ur.Role.Permissions)
+            .Select(p => p.PermissionCode)
+            .Distinct()
+            .ToList();
+
+        return new CurrentUserDto(
+            user.Id,
+            user.Email,
+            user.FirstName,
+            user.LastName,
+            user.PhoneNumber,
+            user.EmailConfirmed,
+            roles,
+            permissions);
+    }
+
     public async Task<Result> ChangePasswordAsync(Guid userId, ChangePasswordRequestDto request, CancellationToken cancellationToken = default)
     {
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);

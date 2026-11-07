@@ -83,6 +83,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  const updateProfile = async (payload: {
+    firstName: string
+    lastName: string
+    phoneNumber?: string
+  }) => {
+    const res = await api.put<CurrentUserDto>('/api/v1/auth/me', payload)
+    user.value = res
+    userCookie.value = res
+    return res
+  }
+
   return {
     token,
     user,
@@ -90,6 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     register,
     logout,
-    fetchCurrentUser
+    fetchCurrentUser,
+    updateProfile
   }
 })

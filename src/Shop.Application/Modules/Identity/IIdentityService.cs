@@ -13,6 +13,7 @@ public interface IIdentityService
     Task<Result> VerifyEmailAsync(VerifyEmailRequestDto request, CancellationToken cancellationToken = default);
     Task<Result<string>> ResendVerificationEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<Result<CurrentUserDto>> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<Result<CurrentUserDto>> UpdateProfileAsync(Guid userId, UpdateProfileRequestDto request, CancellationToken cancellationToken = default);
     Task<Result> ChangePasswordAsync(Guid userId, ChangePasswordRequestDto request, CancellationToken cancellationToken = default);
     Task<Result<IReadOnlyList<UserSessionDto>>> GetUserSessionsAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<Result> RevokeSessionAsync(Guid userId, Guid sessionId, string? ipAddress = null, CancellationToken cancellationToken = default);
@@ -49,4 +50,14 @@ public interface IPasswordHasherService
 {
     string HashPassword(string password);
     bool VerifyPassword(string password, string passwordHash);
+}
+
+public interface ICustomerAddressService
+{
+    Task<Result<IReadOnlyList<CustomerAddressDto>>> GetAddressesAsync(Guid customerId, CancellationToken cancellationToken = default);
+    Task<Result<CustomerAddressDto>> GetAddressByIdAsync(Guid customerId, Guid addressId, CancellationToken cancellationToken = default);
+    Task<Result<CustomerAddressDto>> CreateAddressAsync(Guid customerId, CreateCustomerAddressRequestDto request, CancellationToken cancellationToken = default);
+    Task<Result<CustomerAddressDto>> UpdateAddressAsync(Guid customerId, Guid addressId, UpdateCustomerAddressRequestDto request, CancellationToken cancellationToken = default);
+    Task<Result> DeleteAddressAsync(Guid customerId, Guid addressId, CancellationToken cancellationToken = default);
+    Task<Result> SetDefaultAddressAsync(Guid customerId, Guid addressId, CancellationToken cancellationToken = default);
 }

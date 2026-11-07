@@ -16,6 +16,7 @@ public class AuthController : ApiController
     private readonly IValidator<ForgotPasswordRequestDto> _forgotPasswordValidator;
     private readonly IValidator<ResetPasswordRequestDto> _resetPasswordValidator;
     private readonly IValidator<ChangePasswordRequestDto> _changePasswordValidator;
+    private readonly IValidator<UpdateProfileRequestDto> _updateProfileValidator;
     private readonly ICurrentUserService _currentUserService;
 
     public AuthController(
@@ -25,6 +26,7 @@ public class AuthController : ApiController
         IValidator<ForgotPasswordRequestDto> forgotPasswordValidator,
         IValidator<ResetPasswordRequestDto> resetPasswordValidator,
         IValidator<ChangePasswordRequestDto> changePasswordValidator,
+        IValidator<UpdateProfileRequestDto> updateProfileValidator,
         ICurrentUserService currentUserService)
     {
         _identityService = identityService;
@@ -33,6 +35,7 @@ public class AuthController : ApiController
         _forgotPasswordValidator = forgotPasswordValidator;
         _resetPasswordValidator = resetPasswordValidator;
         _changePasswordValidator = changePasswordValidator;
+        _updateProfileValidator = updateProfileValidator;
         _currentUserService = currentUserService;
     }
 
@@ -169,6 +172,30 @@ public class AuthController : ApiController
         }
 
         var result = await _identityService.GetCurrentUserAsync(_currentUserService.UserId.Value, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [Authorize]
+    [HttpPut("me")]
+    [ProducesResponseType(typeof(ApiResponse<CurrentUserDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> UpdateCurrentUser([FromBody] UpdateProfileRequestDto request, CancellationToken cancellationToken)
+    {
+        var validation = await _updateProfileValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            var errors = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage));
+            return HandleResult(Result.Failure<CurrentUserDto>(Error.Validation("Validation.Error", errors)));
+        }
+
+        if (!_currentUserService.UserId.HasValue)
+        {
+            return HandleResult(Result.Failure<CurrentUserDto>(Error.Unauthorized("Auth.Unauthorized", "User is not authenticated.")));
+        }
+
+        var result = await _identityService.UpdateProfileAsync(_currentUserService.UserId.Value, request, cancellationToken);
         return HandleResult(result);
     }
 

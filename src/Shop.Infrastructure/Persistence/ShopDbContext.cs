@@ -26,6 +26,7 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
 
     // Catalog Module
     public DbSet<Shop.Domain.Modules.Catalog.Category> Categories => Set<Shop.Domain.Modules.Catalog.Category>();

@@ -37,6 +37,50 @@ public record ChangePasswordRequestDto(
     string CurrentPassword,
     string NewPassword);
 
+public record UpdateProfileRequestDto(
+    string FirstName,
+    string LastName,
+    string? PhoneNumber = null);
+
+public record CustomerAddressDto(
+    Guid Id,
+    Guid UserId,
+    string Title,
+    string FullName,
+    string PhoneNumber,
+    string Country,
+    string StateOrProvince,
+    string City,
+    string StreetLine1,
+    string? StreetLine2,
+    string PostalCode,
+    bool IsDefault,
+    DateTime CreatedAtUtc);
+
+public record CreateCustomerAddressRequestDto(
+    string FullName,
+    string PhoneNumber,
+    string StateOrProvince,
+    string City,
+    string StreetLine1,
+    string PostalCode,
+    string? Title = null,
+    string? StreetLine2 = null,
+    string Country = "ایران",
+    bool IsDefault = false);
+
+public record UpdateCustomerAddressRequestDto(
+    string FullName,
+    string PhoneNumber,
+    string StateOrProvince,
+    string City,
+    string StreetLine1,
+    string PostalCode,
+    string? Title = null,
+    string? StreetLine2 = null,
+    string Country = "ایران",
+    bool IsDefault = false);
+
 public record CurrentUserDto(
     Guid Id,
     string Email,

@@ -255,6 +255,22 @@ export interface AuthResponseDto {
   user: CurrentUserDto
 }
 
+export interface CustomerAddressDto {
+  id: string
+  userId: string
+  title: string
+  fullName: string
+  phoneNumber: string
+  country: string
+  stateOrProvince: string
+  city: string
+  streetLine1: string
+  streetLine2?: string
+  postalCode: string
+  isDefault: boolean
+  createdAtUtc: string
+}
+
 // CMS & SEO Types
 export interface StorefrontCmsPageDto {
   id: string
