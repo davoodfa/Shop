@@ -116,6 +116,22 @@ public class StorefrontCartController : ApiController
         return HandleResult(result);
     }
 
+    [HttpPost("merge")]
+    [ProducesResponseType(typeof(ApiResponse<CartDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> MergeCart([FromBody] MergeCartRequestDto request, CancellationToken cancellationToken)
+    {
+        var customerId = _currentUserService.UserId;
+        if (!customerId.HasValue)
+        {
+            return HandleResult(Result.Failure<CartDto>(Error.Unauthorized("Cart.Unauthorized", "User must be authenticated to merge a guest cart.")));
+        }
+
+        var result = await _cartService.MergeGuestCartAsync(customerId.Value, request.GuestId, cancellationToken);
+        return HandleResult(result);
+    }
+
     [HttpDelete]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     public async Task<ActionResult> ClearCart([FromQuery] Guid? guestId, CancellationToken cancellationToken)

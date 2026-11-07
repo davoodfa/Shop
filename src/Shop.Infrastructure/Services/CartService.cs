@@ -30,6 +30,18 @@ public class CartService : ICartService
 
     public async Task<Result<CartDto>> GetCartAsync(Guid? customerId, Guid? guestId, CancellationToken cancellationToken = default)
     {
+        if (customerId.HasValue && guestId.HasValue && guestId.Value != Guid.Empty)
+        {
+            var guestCart = await _context.Carts
+                .Include(c => c.Items)
+                .FirstOrDefaultAsync(c => c.GuestId == guestId.Value, cancellationToken);
+
+            if (guestCart is not null && guestCart.Items.Count > 0)
+            {
+                return await MergeGuestCartAsync(customerId.Value, guestId.Value, cancellationToken);
+            }
+        }
+
         var cart = await GetOrCreateCartEntityAsync(customerId, guestId, cancellationToken);
         return await MapToCartDtoAsync(cart, cancellationToken);
     }

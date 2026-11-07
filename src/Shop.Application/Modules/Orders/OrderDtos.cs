@@ -1,17 +1,161 @@
+using System.Text.Json.Serialization;
 using Shop.Application.Common;
 using Shop.Domain.Modules.Orders;
 
 namespace Shop.Application.Modules.Orders;
 
-public record AddressDto(
-    string FullName,
-    string StreetLine1,
-    string City,
-    string PostalCode,
-    string Country,
-    string PhoneNumber,
-    string? StreetLine2 = null,
-    string? StateOrProvince = null);
+public class AddressDto
+{
+    private string _fullName = string.Empty;
+    private string _firstName = string.Empty;
+    private string _lastName = string.Empty;
+    private string _streetLine1 = string.Empty;
+    private string? _streetLine2;
+    private string _city = string.Empty;
+    private string? _stateOrProvince;
+    private string _postalCode = string.Empty;
+    private string _country = "ایران";
+    private string _phoneNumber = string.Empty;
+
+    public string FullName
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_fullName)) return _fullName;
+            var combined = $"{_firstName} {_lastName}".Trim();
+            return !string.IsNullOrWhiteSpace(combined) ? combined : string.Empty;
+        }
+        set
+        {
+            _fullName = value ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(_firstName) && string.IsNullOrWhiteSpace(_lastName) && !string.IsNullOrWhiteSpace(_fullName))
+            {
+                var parts = _fullName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                _firstName = parts.Length > 0 ? parts[0] : string.Empty;
+                _lastName = parts.Length > 1 ? parts[1] : string.Empty;
+            }
+        }
+    }
+
+    public string FirstName
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_firstName)) return _firstName;
+            var parts = FullName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length > 0 ? parts[0] : string.Empty;
+        }
+        set
+        {
+            _firstName = value ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(_fullName) && (!string.IsNullOrWhiteSpace(_firstName) || !string.IsNullOrWhiteSpace(_lastName)))
+            {
+                _fullName = $"{_firstName} {_lastName}".Trim();
+            }
+        }
+    }
+
+    public string LastName
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_lastName)) return _lastName;
+            var parts = FullName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length > 1 ? parts[1] : string.Empty;
+        }
+        set
+        {
+            _lastName = value ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(_fullName) && (!string.IsNullOrWhiteSpace(_firstName) || !string.IsNullOrWhiteSpace(_lastName)))
+            {
+                _fullName = $"{_firstName} {_lastName}".Trim();
+            }
+        }
+    }
+
+    public string StreetLine1
+    {
+        get => _streetLine1;
+        set => _streetLine1 = value ?? string.Empty;
+    }
+
+    public string StreetAddress
+    {
+        get => _streetLine1;
+        set => _streetLine1 = value ?? string.Empty;
+    }
+
+    public string? StreetLine2
+    {
+        get => _streetLine2;
+        set => _streetLine2 = value;
+    }
+
+    public string? Unit
+    {
+        get => _streetLine2;
+        set => _streetLine2 = value;
+    }
+
+    public string City
+    {
+        get => _city;
+        set => _city = value ?? string.Empty;
+    }
+
+    public string? StateOrProvince
+    {
+        get => _stateOrProvince;
+        set => _stateOrProvince = value;
+    }
+
+    public string? Province
+    {
+        get => _stateOrProvince ?? _city;
+        set => _stateOrProvince = value;
+    }
+
+    public string PostalCode
+    {
+        get => _postalCode;
+        set => _postalCode = value ?? string.Empty;
+    }
+
+    public string Country
+    {
+        get => _country;
+        set => _country = value ?? string.Empty;
+    }
+
+    public string PhoneNumber
+    {
+        get => _phoneNumber;
+        set => _phoneNumber = value ?? string.Empty;
+    }
+
+    [JsonConstructor]
+    public AddressDto() { }
+
+    public AddressDto(
+        string FullName,
+        string StreetLine1,
+        string City,
+        string PostalCode,
+        string Country,
+        string PhoneNumber,
+        string? StreetLine2 = null,
+        string? StateOrProvince = null)
+    {
+        this.FullName = FullName;
+        this.StreetLine1 = StreetLine1;
+        this.City = City;
+        this.PostalCode = PostalCode;
+        this.Country = Country;
+        this.PhoneNumber = PhoneNumber;
+        this.StreetLine2 = StreetLine2;
+        this.StateOrProvince = StateOrProvince;
+    }
+}
 
 public record OrderSummaryDto(
     Guid Id,

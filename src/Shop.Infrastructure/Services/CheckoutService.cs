@@ -108,10 +108,11 @@ public class CheckoutService : ICheckoutService
         var discountedSubtotal = Math.Max(0m, subtotal - discountAmount);
 
         // Shipping calculation (zone and rule-based if address given)
+        var shippingAddress = request.ResolveShippingAddress();
         decimal shippingFee = 0m;
         if (request.ShippingMethodId.HasValue)
         {
-            var feeResult = await _shippingService.CalculateShippingFeeAsync(request.ShippingMethodId.Value, request.ShippingAddress, discountedSubtotal, totalWeightKg: 0m, cancellationToken);
+            var feeResult = await _shippingService.CalculateShippingFeeAsync(request.ShippingMethodId.Value, shippingAddress, discountedSubtotal, totalWeightKg: 0m, cancellationToken);
             if (feeResult.IsSuccess)
             {
                 shippingFee = feeResult.Value;
@@ -123,7 +124,8 @@ public class CheckoutService : ICheckoutService
             var defaultShipping = await _context.ShippingMethods.FirstOrDefaultAsync(s => s.IsActive, cancellationToken);
             if (defaultShipping is not null)
             {
-                shippingFee = defaultShipping.CalculateShippingFee(discountedSubtotal);
+                var feeResult = await _shippingService.CalculateShippingFeeAsync(defaultShipping.Id, shippingAddress, discountedSubtotal, totalWeightKg: 0m, cancellationToken);
+                shippingFee = feeResult.IsSuccess ? feeResult.Value : defaultShipping.CalculateShippingFee(discountedSubtotal);
             }
         }
 
@@ -250,6 +252,28 @@ public class CheckoutService : ICheckoutService
         var now = _dateTimeProvider.UtcNow;
         var orderNumber = $"ORD-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
+        var customerEmail = request.CustomerEmail;
+        if (string.IsNullOrWhiteSpace(customerEmail) && customerId.HasValue)
+        {
+            var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == customerId.Value, cancellationToken);
+            if (user != null)
+            {
+                customerEmail = user.Email;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(customerEmail))
+        {
+            return Error.Validation("Checkout.MissingEmail", "Customer email is required to create an order.");
+        }
+
+        if (request.ShippingAddress is null)
+        {
+            return Error.Validation("Checkout.MissingShippingAddress", "Shipping address is required to create an order.");
+        }
+
+        var customerPhone = request.CustomerPhone ?? request.ShippingAddress.PhoneNumber;
+
         var shippingAddress = new Domain.Modules.Shipping.Address(
             request.ShippingAddress.FullName,
             request.ShippingAddress.StreetLine1,
@@ -276,7 +300,7 @@ public class CheckoutService : ICheckoutService
 
         var order = Order.Create(
             orderNumber: orderNumber,
-            customerEmail: request.CustomerEmail,
+            customerEmail: customerEmail,
             shippingAddress: shippingAddress,
             shippingMethodName: shippingMethod.Name,
             shippingFee: shippingFee,
@@ -286,7 +310,7 @@ public class CheckoutService : ICheckoutService
             totalAmount: grandTotal,
             currency: "USD",
             customerId: customerId,
-            customerPhone: request.CustomerPhone,
+            customerPhone: customerPhone,
             billingAddress: billingAddress,
             shippingMethodId: shippingMethod.Id,
             couponCode: cart.CouponCode,
@@ -308,8 +332,10 @@ public class CheckoutService : ICheckoutService
 
         _context.Orders.Add(order);
 
-        // 8. Synchronize with Inventory: Concurrency-Safe Stock Reservation for each item
+        // 8. Synchronize with Inventory: Concurrency-Safe Stock Reservation for each item with atomic rollback compensation
         var orderRefId = order.Id.ToString();
+        var reservedIds = new List<Guid>();
+
         foreach (var item in orderItemsData)
         {
             var resResult = await _inventoryService.ReserveStockAsync(new StockReservationRequestDto(
@@ -322,8 +348,16 @@ public class CheckoutService : ICheckoutService
             if (resResult.IsFailure)
             {
                 // Concurrency reservation failed (e.g. parallel checkout grabbed last item)
+                // Roll back any items successfully reserved in this transaction
+                foreach (var resId in reservedIds)
+                {
+                    await _inventoryService.ReleaseReservationAsync(resId, cancellationToken);
+                }
+
                 return Error.Validation("Checkout.StockReservationFailed", $"Failed to reserve stock for '{item.Variant.Sku}': {resResult.Error.Description}");
             }
+
+            reservedIds.Add(resResult.Value.Id);
         }
 
         // 9. Record coupon usage if applied

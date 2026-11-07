@@ -38,9 +38,9 @@ public class CreateOrderValidator : AbstractValidator<CreateOrderRequestDto>
     public CreateOrderValidator()
     {
         RuleFor(x => x.CustomerEmail)
-            .NotEmpty().WithMessage("Customer email is required.")
             .EmailAddress().WithMessage("Invalid email format.")
-            .MaximumLength(255);
+            .MaximumLength(255)
+            .When(x => !string.IsNullOrWhiteSpace(x.CustomerEmail));
 
         RuleFor(x => x.ShippingAddress)
             .NotNull().WithMessage("Shipping address is required.")

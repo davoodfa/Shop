@@ -55,9 +55,9 @@ public class Cart : Entity<Guid>, IAuditableEntity
         return item;
     }
 
-    public void UpdateItemQuantity(Guid productVariantId, int quantity)
+    public void UpdateItemQuantity(Guid itemOrVariantId, int quantity)
     {
-        var existing = _items.FirstOrDefault(i => i.ProductVariantId == productVariantId);
+        var existing = _items.FirstOrDefault(i => i.Id == itemOrVariantId || i.ProductVariantId == itemOrVariantId);
         if (existing is null) return;
 
         if (quantity <= 0)
@@ -73,9 +73,9 @@ public class Cart : Entity<Guid>, IAuditableEntity
         LastModifiedAtUtc = DateTime.UtcNow;
     }
 
-    public void RemoveItem(Guid productVariantId)
+    public void RemoveItem(Guid itemOrVariantId)
     {
-        var existing = _items.FirstOrDefault(i => i.ProductVariantId == productVariantId);
+        var existing = _items.FirstOrDefault(i => i.Id == itemOrVariantId || i.ProductVariantId == itemOrVariantId);
         if (existing is not null)
         {
             _items.Remove(existing);

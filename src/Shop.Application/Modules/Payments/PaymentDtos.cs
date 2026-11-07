@@ -67,7 +67,10 @@ public record PaymentInitiationResponseDto(
     string TrackingNumber,
     string ProviderName,
     string? Authority,
-    string? RedirectUrl);
+    string? RedirectUrl)
+{
+    public string? PaymentUrl => RedirectUrl;
+}
 
 public record PaymentCallbackRequestDto(
     string? Authority,
