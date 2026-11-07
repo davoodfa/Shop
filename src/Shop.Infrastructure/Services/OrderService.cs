@@ -4,6 +4,7 @@ using Shop.Application.Modules.Inventory;
 using Shop.Application.Modules.Orders;
 using Shop.Domain.Modules.Inventory;
 using Shop.Domain.Modules.Orders;
+using Shop.Domain.Modules.Shipping;
 using Shop.Infrastructure.Persistence;
 
 namespace Shop.Infrastructure.Services;
@@ -114,7 +115,13 @@ public class OrderService : IOrderService
             return Error.NotFound("Order.NotFound", $"Order with id '{orderId}' was not found.");
         }
 
-        return Result<OrderDetailDto>.Success(MapToDetailDto(order));
+        var shipment = await _context.Shipments
+            .AsNoTracking()
+            .Where(s => s.OrderId == orderId)
+            .OrderByDescending(s => s.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return Result<OrderDetailDto>.Success(MapToDetailDto(order, shipment));
     }
 
     public async Task<Result<OrderDetailDto>> GetOrderByNumberAsync(string orderNumber, CancellationToken cancellationToken = default)
@@ -132,7 +139,13 @@ public class OrderService : IOrderService
             return Error.NotFound("Order.NotFound", $"Order '{orderNumber}' was not found.");
         }
 
-        return Result<OrderDetailDto>.Success(MapToDetailDto(order));
+        var shipment = await _context.Shipments
+            .AsNoTracking()
+            .Where(s => s.OrderId == order.Id)
+            .OrderByDescending(s => s.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return Result<OrderDetailDto>.Success(MapToDetailDto(order, shipment));
     }
 
     public async Task<Result> CancelOrderAsync(Guid orderId, CancelOrderRequestDto request, CancellationToken cancellationToken = default)
@@ -307,7 +320,7 @@ public class OrderService : IOrderService
         return Result.Success<IReadOnlyList<OrderNoteDto>>(notes);
     }
 
-    private static OrderDetailDto MapToDetailDto(Order order)
+    private static OrderDetailDto MapToDetailDto(Order order, Shipment? shipment = null)
     {
         return new OrderDetailDto(
             Id: order.Id,
@@ -372,6 +385,9 @@ public class OrderService : IOrderService
                 n.Note,
                 n.IsCustomerVisible,
                 n.CreatedAtUtc,
-                n.CreatedBy)).ToList());
+                n.CreatedBy)).ToList(),
+            ShippingCarrier: shipment?.Carrier,
+            TrackingNumber: shipment?.TrackingNumber,
+            TrackingUrl: shipment?.TrackingUrl);
     }
 }

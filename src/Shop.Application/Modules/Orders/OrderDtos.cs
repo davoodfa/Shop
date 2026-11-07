@@ -189,7 +189,10 @@ public record OrderDetailDto(
     IReadOnlyList<OrderItemDto> Items,
     IReadOnlyList<OrderStatusHistoryDto> StatusHistory,
     OrderCancellationDto? Cancellation = null,
-    IReadOnlyList<OrderNoteDto>? OrderNotes = null);
+    IReadOnlyList<OrderNoteDto>? OrderNotes = null,
+    string? ShippingCarrier = null,
+    string? TrackingNumber = null,
+    string? TrackingUrl = null);
 
 public record OrderCancellationDto(
     string Reason,
