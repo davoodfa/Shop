@@ -2,7 +2,7 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Cms;
 
-public class Banner : Entity<Guid>, ISoftDeletable
+public class Banner : Entity<Guid>, ISoftDeletable, IProvenanceEntity
 {
     public string Title { get; private set; } = string.Empty;
     public string? Subtitle { get; private set; }
@@ -14,6 +14,18 @@ public class Banner : Entity<Guid>, ISoftDeletable
     public DateTime? EndDateUtc { get; private set; }
     public bool IsActive { get; private set; } = true;
     public string Language { get; private set; } = "fa";
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; private set; }

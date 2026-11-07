@@ -2,7 +2,7 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Cms;
 
-public class HomeSection : Entity<Guid>, ISoftDeletable
+public class HomeSection : Entity<Guid>, ISoftDeletable, IProvenanceEntity
 {
     public string SectionType { get; private set; } = "HeroSlider"; // HeroSlider, FeaturedCategories, ProductCarousel, BannerGrid, CustomHtml, FeaturesGrid
     public string Title { get; private set; } = string.Empty;
@@ -11,6 +11,18 @@ public class HomeSection : Entity<Guid>, ISoftDeletable
     public int DisplayOrder { get; private set; }
     public bool IsActive { get; private set; } = true;
     public string Language { get; private set; } = "fa";
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; private set; }

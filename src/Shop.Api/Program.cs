@@ -112,7 +112,12 @@ using (var scope = app.Services.CreateScope())
 
 await Shop.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(app.Services);
 await Shop.Infrastructure.Persistence.CmsAndSeoDataSeeder.SeedAsync(app.Services);
-await Shop.Infrastructure.Persistence.GroceryDemoDataSeeder.SeedAsync(app.Services);
+
+// Demo data seeding is restricted to development environment and governed by bootstrap state
+if (!app.Environment.IsProduction())
+{
+    await Shop.Infrastructure.Persistence.GroceryDemoDataSeeder.SeedAsync(app.Services);
+}
 
 app.Run();
 

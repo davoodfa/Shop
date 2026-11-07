@@ -152,6 +152,10 @@ public static class DependencyInjection
         services.AddSingleton<Shop.Application.Modules.Reports.IReportExportQueue>(sp => sp.GetRequiredService<Shop.Infrastructure.Services.Reporting.InMemoryReportExportQueue>());
         services.AddHostedService<Shop.Infrastructure.Services.Reporting.ReportExportBackgroundService>();
 
+        // 12. Bootstrap & Store Setup Services
+        services.AddScoped<Shop.Application.Modules.Bootstrap.IDemoDataManagementService, Shop.Infrastructure.Services.DemoDataManagementService>();
+        services.AddScoped<Shop.Application.Modules.Bootstrap.IStoreSetupService, Shop.Infrastructure.Services.StoreSetupService>();
+
         return services;
     }
 }

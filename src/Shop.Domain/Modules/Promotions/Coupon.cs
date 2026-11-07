@@ -3,7 +3,7 @@ using Shop.Domain.Modules.Pricing;
 
 namespace Shop.Domain.Modules.Promotions;
 
-public class Coupon : Entity<Guid>, IAuditableEntity, ISoftDeletable
+public class Coupon : Entity<Guid>, IAuditableEntity, ISoftDeletable, IProvenanceEntity
 {
     public string Code { get; private set; } = string.Empty;
     public string? Description { get; private set; }
@@ -18,6 +18,18 @@ public class Coupon : Entity<Guid>, IAuditableEntity, ISoftDeletable
     public DateTime? StartDateUtc { get; private set; }
     public DateTime? EndDateUtc { get; private set; }
     public bool IsActive { get; private set; } = true;
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     // Collections for scoped applicability
     private readonly List<CouponProduct> _applicableProducts = new();

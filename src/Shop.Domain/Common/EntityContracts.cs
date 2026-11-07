@@ -1,6 +1,27 @@
 namespace Shop.Domain.Common;
 
 /// <summary>
+/// Identifies the provenance and creator origin of an entity record.
+/// </summary>
+public enum DataOrigin
+{
+    System = 0,
+    DemoSeed = 1,
+    Administrator = 2,
+    Customer = 3
+}
+
+/// <summary>
+/// Marks an entity that tracks its origin and seed batch identity.
+/// </summary>
+public interface IProvenanceEntity
+{
+    DataOrigin DataOrigin { get; set; }
+    Guid? SeedBatchId { get; set; }
+    bool IsSystemProtected { get; set; }
+}
+
+/// <summary>
 /// Marks an entity that tracks audit timestamps and authors.
 /// </summary>
 public interface IAuditableEntity

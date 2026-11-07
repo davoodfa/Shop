@@ -128,6 +128,18 @@ const router = createRouter({
           meta: { title: 'تنظیمات عمومی فروشگاه' }
         },
         {
+          path: 'demo-data',
+          name: 'DemoData',
+          component: () => import('@/views/system/DemoDataManagerView.vue'),
+          meta: { title: 'مدیریت اطلاعات نمونه و راه‌اندازی فروشگاه' }
+        },
+        {
+          path: 'store-setup',
+          name: 'StoreSetup',
+          component: () => import('@/views/system/StoreSetupWizardView.vue'),
+          meta: { title: 'راه‌اندازی فروشگاه جدید' }
+        },
+        {
           path: 'audit-logs',
           name: 'AuditLogs',
           component: () => import('@/views/audit/AuditLogsView.vue'),

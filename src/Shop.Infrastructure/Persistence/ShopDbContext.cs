@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Shop.Application.Common;
 using Shop.Domain.Common;
+using Shop.Domain.Modules.Bootstrap;
 using Shop.Domain.Modules.Identity;
 
 namespace Shop.Infrastructure.Persistence;
@@ -100,6 +101,10 @@ public class ShopDbContext : DbContext, IUnitOfWork
     // Notifications Module
     public DbSet<Shop.Domain.Modules.Notifications.NotificationTemplate> NotificationTemplates => Set<Shop.Domain.Modules.Notifications.NotificationTemplate>();
     public DbSet<Shop.Domain.Modules.Notifications.NotificationLog> NotificationLogs => Set<Shop.Domain.Modules.Notifications.NotificationLog>();
+
+    // Bootstrap Module
+    public DbSet<StoreBootstrapState> StoreBootstrapStates => Set<StoreBootstrapState>();
+    public DbSet<SeedBatch> SeedBatches => Set<SeedBatch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

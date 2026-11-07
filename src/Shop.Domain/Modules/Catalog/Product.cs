@@ -2,7 +2,7 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Catalog;
 
-public class Product : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
+public class Product : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable, IProvenanceEntity
 {
     public string Name { get; private set; } = string.Empty;
     public string Slug { get; private set; } = string.Empty;
@@ -12,6 +12,18 @@ public class Product : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
     public Guid? BrandId { get; private set; }
     public decimal BasePrice { get; private set; }
     public bool IsFeatured { get; private set; } = false;
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     // SEO
     public string? MetaTitle { get; private set; }

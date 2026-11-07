@@ -2,7 +2,7 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Cms;
 
-public class CmsPage : Entity<Guid>, ISoftDeletable
+public class CmsPage : Entity<Guid>, ISoftDeletable, IProvenanceEntity
 {
     public string Slug { get; private set; } = string.Empty;
     public string Title { get; private set; } = string.Empty;
@@ -14,6 +14,18 @@ public class CmsPage : Entity<Guid>, ISoftDeletable
     public string? MetaDescription { get; private set; }
     public string? CanonicalUrl { get; private set; }
     public bool RobotsNoIndex { get; private set; }
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; private set; }

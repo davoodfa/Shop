@@ -2,7 +2,7 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Catalog;
 
-public class ProductVariant : Entity<Guid>, IConcurrencyToken, ISoftDeletable
+public class ProductVariant : Entity<Guid>, IConcurrencyToken, ISoftDeletable, IProvenanceEntity
 {
     public Guid ProductId { get; private set; }
     public string Sku { get; private set; } = string.Empty;
@@ -12,6 +12,18 @@ public class ProductVariant : Entity<Guid>, IConcurrencyToken, ISoftDeletable
     public double WeightKg { get; private set; } = 0;
     public bool IsActive { get; private set; } = true;
     public byte[]? RowVersion { get; set; }
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     // Soft delete
     public bool IsDeleted { get; set; }
@@ -107,13 +119,25 @@ public class ProductVariantAttributeValue : ISoftDeletable
     }
 }
 
-public class ProductImage : Entity<Guid>, ISoftDeletable
+public class ProductImage : Entity<Guid>, ISoftDeletable, IProvenanceEntity
 {
     public Guid ProductId { get; private set; }
     public string Url { get; private set; } = string.Empty;
     public string? AltText { get; private set; }
     public int DisplayOrder { get; private set; } = 0;
     public bool IsMain { get; private set; } = false;
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     // Soft delete
     public bool IsDeleted { get; set; }

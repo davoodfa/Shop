@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Shop.Domain.Common;
 using Shop.Domain.Modules.Cms;
 using Shop.Domain.Modules.Seo;
 
@@ -74,6 +75,11 @@ public static class CmsAndSeoDataSeeder
                         metaDescription: "Details about data privacy and user data protection policies.")
                 };
 
+                foreach (var page in pages)
+                {
+                    page.SetProvenance(DataOrigin.System, null, isProtected: true);
+                }
+
                 await context.CmsPages.AddRangeAsync(pages);
                 await context.SaveChangesAsync();
             }
@@ -119,6 +125,11 @@ public static class CmsAndSeoDataSeeder
                         displayOrder: 1,
                         language: "en")
                 };
+
+                foreach (var banner in banners)
+                {
+                    banner.SetProvenance(DataOrigin.DemoSeed);
+                }
 
                 await context.Banners.AddRangeAsync(banners);
                 await context.SaveChangesAsync();
@@ -167,6 +178,11 @@ public static class CmsAndSeoDataSeeder
                     HomeSection.Create("ProductCarousel", "جدیدترین محصولات", "تازه‌ترین محصولات عرضه‌شده در فروشگاه", "{\"source\":\"newest\",\"limit\":8}", 4, true, "fa"),
                     HomeSection.Create("BannerGrid", "بنرهای میانی تبلیغاتی", "بنرهای اطلاع‌رسانی ارسال و شگفت‌انگیزها", "{\"slot\":\"HomeMid\"}", 5, true, "fa")
                 };
+
+                foreach (var sec in sections)
+                {
+                    sec.SetProvenance(DataOrigin.DemoSeed);
+                }
 
                 await context.HomeSections.AddRangeAsync(sections);
                 await context.SaveChangesAsync();

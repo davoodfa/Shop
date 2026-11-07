@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Shop.Domain.Common;
+using Shop.Domain.Modules.Bootstrap;
 using Shop.Domain.Modules.Catalog;
 using Shop.Domain.Modules.Cms;
 using Shop.Domain.Modules.Inventory;
@@ -13,7 +15,9 @@ namespace Shop.Infrastructure.Persistence;
 
 public static class GroceryDemoDataSeeder
 {
-    public static async Task SeedAsync(IServiceProvider serviceProvider)
+    public const string CurrentDemoVersion = "1.0.0";
+
+    public static async Task SeedAsync(IServiceProvider serviceProvider, bool forceSeed = false)
     {
         using var scope = serviceProvider.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
@@ -22,18 +26,79 @@ public static class GroceryDemoDataSeeder
 
         try
         {
-            // Idempotency check: if categories already seeded, skip
-            if (await context.Categories.AnyAsync(c => c.Slug == "fresh-fruits"))
+            var bootstrapState = await context.StoreBootstrapStates.OrderByDescending(s => s.CreatedAtUtc).FirstOrDefaultAsync();
+
+            // Provenance & Lifecycle check:
+            if (!forceSeed && bootstrapState is not null)
             {
-                logger.LogInformation("Grocery demo data is already seeded. Skipping.");
+                if (bootstrapState.Status == BootstrapStatus.DemoPurged || bootstrapState.Status == BootstrapStatus.CustomStore)
+                {
+                    logger.LogInformation("Store bootstrap status is '{Status}'. Skipping demo data seeding per provenance rules.", bootstrapState.Status);
+                    return;
+                }
+
+                if (bootstrapState.Status == BootstrapStatus.DemoSeeded)
+                {
+                    logger.LogInformation("Store is already initialized with DemoSeed batch {BatchId}. Skipping.", bootstrapState.ActiveSeedBatchId);
+                    return;
+                }
+            }
+
+            // Adopt pre-existing un-provenanced demo data if present
+            var hasFruits = await context.Categories.AnyAsync(c => c.Slug == "fresh-fruits");
+            if (!forceSeed && hasFruits && bootstrapState is null)
+            {
+                logger.LogInformation("Adopting existing demo data into bootstrap state and seed batch...");
+                var initialBatch = SeedBatch.Create(CurrentDemoVersion, "GroceryDemo-Initial", 102);
+                context.SeedBatches.Add(initialBatch);
+
+                var existingCategories = await context.Categories.ToListAsync();
+                foreach (var c in existingCategories) c.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+
+                var existingBrands = await context.Brands.ToListAsync();
+                foreach (var b in existingBrands) b.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+
+                var existingProducts = await context.Products.Include(p => p.Variants).Include(p => p.Images).ToListAsync();
+                foreach (var p in existingProducts)
+                {
+                    p.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+                    foreach (var v in p.Variants) v.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+                    foreach (var img in p.Images) img.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+                }
+
+                var existingShipping = await context.ShippingMethods.ToListAsync();
+                foreach (var sm in existingShipping) sm.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+
+                var existingCoupons = await context.Coupons.ToListAsync();
+                foreach (var cp in existingCoupons) cp.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+
+                var prevBanners = await context.Banners.ToListAsync();
+                foreach (var bn in prevBanners) bn.SetProvenance(DataOrigin.DemoSeed, initialBatch.Id);
+
+                var newState = StoreBootstrapState.Initialize();
+                newState.MarkDemoSeeded(initialBatch.Id, CurrentDemoVersion);
+                context.StoreBootstrapStates.Add(newState);
+
+                await context.SaveChangesAsync();
+                logger.LogInformation("Successfully adopted existing demo data into SeedBatch {BatchId}.", initialBatch.Id);
                 return;
             }
 
-            logger.LogInformation("Starting Grocery Demo Data Seeder for «فروشگاه تازهچین»...");
+            if (!forceSeed && hasFruits)
+            {
+                logger.LogInformation("Grocery demo data already present. Skipping.");
+                return;
+            }
+
+            logger.LogInformation("Starting Grocery Demo Data Seeder for «فروشگاه تازهچین» (Seed Version: {Version})...", CurrentDemoVersion);
 
             var rootDir = ResolveSolutionRoot();
             var webRootDir = webHost?.WebRootPath ?? Path.Combine(rootDir, "src", "Shop.Api", "wwwroot");
             Directory.CreateDirectory(webRootDir);
+
+            // Create active SeedBatch
+            var seedBatch = SeedBatch.Create(CurrentDemoVersion, "GroceryDemo-Standard", 102);
+            context.SeedBatches.Add(seedBatch);
 
             // 1. Ensure Categories, Brands, and Banners SVG assets exist
             GroceryDemoAssetGenerator.EnsureSeedAssets(rootDir, webRootDir);
@@ -56,6 +121,11 @@ public static class GroceryDemoDataSeeder
                 Category.Create("شوینده و بهداشت", "detergents-and-hygiene", "مایع ظرفشویی، ژل لباسشویی، دستمال کاغذی و صابون", "/uploads/categories/detergents-and-hygiene.svg", null, 13)
             };
 
+            foreach (var cat in categories)
+            {
+                cat.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
+            }
+
             context.Categories.AddRange(categories);
             await context.SaveChangesAsync();
             var catMap = categories.ToDictionary(c => c.Slug, c => c.Id);
@@ -74,6 +144,11 @@ public static class GroceryDemoDataSeeder
                 Brand.Create("پرسیل", "persil", "بالاترین قدرت لکه‌بری و درخشندگی در شوینده‌های البسه", "/uploads/brands/persil.svg"),
                 Brand.Create("سافتلن", "softlan", "لطافت‌بخش و پاک‌کننده حوله، البسه و ظروف خانگی", "/uploads/brands/softlan.svg")
             };
+
+            foreach (var br in brands)
+            {
+                br.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
+            }
 
             context.Brands.AddRange(brands);
             await context.SaveChangesAsync();
@@ -98,6 +173,7 @@ public static class GroceryDemoDataSeeder
                     metaDescription: $"خرید اینترنتی {p.Name} با بهترین قیمت، تحویل فوری زیر ۲ ساعت و تضمین اصالت و تازگی در تازهچین.");
 
                 product.Publish();
+                product.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 if (catMap.TryGetValue(p.CatSlug, out var catId))
                 {
@@ -112,9 +188,19 @@ public static class GroceryDemoDataSeeder
                     costPrice: Math.Round(p.Price * 0.75m, 2),
                     weightKg: p.WeightKg);
 
+                foreach (var v in product.Variants)
+                {
+                    v.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
+                }
+
                 // Add local SVG image
                 var imgUrl = $"/uploads/products/{p.Slug}.svg";
                 product.AddImage(imgUrl, p.Name, isMain: true, displayOrder: 0);
+
+                foreach (var img in product.Images)
+                {
+                    img.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
+                }
 
                 // Add product specifications
                 product.AddSpecification("مشخصات کلی", "واحد سنجش", p.Unit, 1);
@@ -149,6 +235,7 @@ public static class GroceryDemoDataSeeder
             if (centralWarehouse is null)
             {
                 centralWarehouse = Warehouse.Create("WH-CENTRAL-01", "انبار مرکزی سوپرمارکت تازهچین", "تهران، میدان آزادی، بلوار شهید لشگری، مجتمع ترابری تازهچین", isDefault: true);
+                centralWarehouse.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
                 context.Warehouses.Add(centralWarehouse);
                 await context.SaveChangesAsync();
             }
@@ -181,6 +268,7 @@ public static class GroceryDemoDataSeeder
                     description: "ارسال سریع سوپرمارکتی با حفظ زنجیره سرمایش و تحویل درب واحد",
                     estimatedDays: 1,
                     freeAboveSubtotal: 400000);
+                expressShipping.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 var standardShipping = ShippingMethod.Create(
                     name: "ارسال عادی سوپرمارکتی (بازه انتخابی مشتری)",
@@ -188,6 +276,7 @@ public static class GroceryDemoDataSeeder
                     description: "ارسال در بازه‌های زمانی منتخب صبح و عصر با ناوگان تازه‌چین",
                     estimatedDays: 1,
                     freeAboveSubtotal: 300000);
+                standardShipping.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 context.ShippingMethods.AddRange(expressShipping, standardShipping);
                 await context.SaveChangesAsync();
@@ -208,6 +297,7 @@ public static class GroceryDemoDataSeeder
                     perCustomerUsageLimit: 1,
                     startDateUtc: DateTime.UtcNow.AddDays(-1),
                     endDateUtc: DateTime.UtcNow.AddMonths(6));
+                coupon.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 context.Coupons.Add(coupon);
                 await context.SaveChangesAsync();
@@ -225,6 +315,7 @@ public static class GroceryDemoDataSeeder
                     "/products",
                     "HomeHero",
                     1);
+                b1.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 var b2 = Banner.Create(
                     "جشنواره تخفیف‌های پروتئین و لبنیات",
@@ -233,6 +324,7 @@ public static class GroceryDemoDataSeeder
                     "/c/dairy-and-eggs",
                     "HomeHero",
                     2);
+                b2.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 var b3 = Banner.Create(
                     "میوه و سبزیجات تازه دستچین روز",
@@ -241,6 +333,7 @@ public static class GroceryDemoDataSeeder
                     "/c/fresh-fruits",
                     "HomeMid",
                     1);
+                b3.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 var b4 = Banner.Create(
                     "خرید آسان خواربار و مایحتاج روزانه خانه",
@@ -249,13 +342,23 @@ public static class GroceryDemoDataSeeder
                     "/c/rice-and-grains",
                     "HomeMid",
                     2);
+                b4.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
 
                 context.Banners.AddRange(b1, b2, b3, b4);
                 await context.SaveChangesAsync();
                 logger.LogInformation("Seeded fresh grocery home banners.");
             }
 
-            logger.LogInformation("Grocery Demo Data Seeder successfully completed.");
+            // Record bootstrap state
+            if (bootstrapState is null)
+            {
+                bootstrapState = StoreBootstrapState.Initialize();
+                context.StoreBootstrapStates.Add(bootstrapState);
+            }
+            bootstrapState.MarkDemoSeeded(seedBatch.Id, CurrentDemoVersion);
+            await context.SaveChangesAsync();
+
+            logger.LogInformation("Grocery Demo Data Seeder successfully completed with batch {BatchId}.", seedBatch.Id);
         }
         catch (Exception ex)
         {

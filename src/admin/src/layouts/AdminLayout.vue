@@ -27,6 +27,7 @@ const menuItems = [
   { title: 'کاربران و نقش‌ها', icon: 'mdi-shield-account', to: '/users', roles: ['SuperAdmin'] },
   { title: 'گزارش‌های فروش', icon: 'mdi-chart-bar', to: '/reports', roles: ['StoreAdmin'] },
   { title: 'تنظیمات فروشگاه', icon: 'mdi-cog', to: '/settings', roles: ['StoreAdmin'] },
+  { title: 'مدیریت داده دمو و راه‌اندازی', icon: 'mdi-database-cog', to: '/demo-data', roles: ['StoreAdmin'] },
   { title: 'لاگ‌های امنیتی (Audit)', icon: 'mdi-history', to: '/audit-logs', roles: ['SuperAdmin'] }
 ]
 

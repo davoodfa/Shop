@@ -2,7 +2,7 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Catalog;
 
-public class Category : Entity<Guid>, IAuditableEntity, ISoftDeletable
+public class Category : Entity<Guid>, IAuditableEntity, ISoftDeletable, IProvenanceEntity
 {
     public string Name { get; private set; } = string.Empty;
     public string Slug { get; private set; } = string.Empty;
@@ -11,6 +11,11 @@ public class Category : Entity<Guid>, IAuditableEntity, ISoftDeletable
     public Guid? ParentCategoryId { get; private set; }
     public int DisplayOrder { get; private set; } = 0;
     public bool IsActive { get; private set; } = true;
+
+    // Provenance
+    public DataOrigin DataOrigin { get; set; } = DataOrigin.Administrator;
+    public Guid? SeedBatchId { get; set; }
+    public bool IsSystemProtected { get; set; } = false;
 
     // Navigation
     public Category? ParentCategory { get; private set; }
@@ -30,6 +35,13 @@ public class Category : Entity<Guid>, IAuditableEntity, ISoftDeletable
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
     public string? DeletedBy { get; set; }
+
+    public void SetProvenance(DataOrigin origin, Guid? seedBatchId = null, bool isProtected = false)
+    {
+        DataOrigin = origin;
+        SeedBatchId = seedBatchId;
+        IsSystemProtected = isProtected;
+    }
 
     private Category() { }
 
