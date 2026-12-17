@@ -28,6 +28,7 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
+    public DbSet<OtpVerification> OtpVerifications => Set<OtpVerification>();
 
     // Catalog Module
     public DbSet<Shop.Domain.Modules.Catalog.Category> Categories => Set<Shop.Domain.Modules.Catalog.Category>();
@@ -80,6 +81,7 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Payments.Payment> Payments => Set<Shop.Domain.Modules.Payments.Payment>();
     public DbSet<Shop.Domain.Modules.Payments.PaymentAttempt> PaymentAttempts => Set<Shop.Domain.Modules.Payments.PaymentAttempt>();
     public DbSet<Shop.Domain.Modules.Payments.PaymentTransaction> PaymentTransactions => Set<Shop.Domain.Modules.Payments.PaymentTransaction>();
+    public DbSet<Shop.Domain.Modules.Payments.PaymentGateway> PaymentGateways => Set<Shop.Domain.Modules.Payments.PaymentGateway>();
 
     // CMS Module
     public DbSet<Shop.Domain.Modules.Cms.CmsPage> CmsPages => Set<Shop.Domain.Modules.Cms.CmsPage>();
@@ -88,6 +90,8 @@ public class ShopDbContext : DbContext, IUnitOfWork
     public DbSet<Shop.Domain.Modules.Cms.MenuItem> MenuItems => Set<Shop.Domain.Modules.Cms.MenuItem>();
     public DbSet<Shop.Domain.Modules.Cms.HomeSection> HomeSections => Set<Shop.Domain.Modules.Cms.HomeSection>();
     public DbSet<Shop.Domain.Modules.Cms.LandingPage> LandingPages => Set<Shop.Domain.Modules.Cms.LandingPage>();
+    public DbSet<Shop.Domain.Modules.Cms.Article> Articles => Set<Shop.Domain.Modules.Cms.Article>();
+    public DbSet<Shop.Domain.Modules.Cms.MediaAsset> MediaAssets => Set<Shop.Domain.Modules.Cms.MediaAsset>();
 
     // SEO Module
     public DbSet<Shop.Domain.Modules.Seo.UrlRedirect> UrlRedirects => Set<Shop.Domain.Modules.Seo.UrlRedirect>();
@@ -101,6 +105,7 @@ public class ShopDbContext : DbContext, IUnitOfWork
     // Notifications Module
     public DbSet<Shop.Domain.Modules.Notifications.NotificationTemplate> NotificationTemplates => Set<Shop.Domain.Modules.Notifications.NotificationTemplate>();
     public DbSet<Shop.Domain.Modules.Notifications.NotificationLog> NotificationLogs => Set<Shop.Domain.Modules.Notifications.NotificationLog>();
+    public DbSet<Shop.Domain.Modules.Notifications.SmsConfiguration> SmsConfigurations => Set<Shop.Domain.Modules.Notifications.SmsConfiguration>();
 
     // Bootstrap Module
     public DbSet<StoreBootstrapState> StoreBootstrapStates => Set<StoreBootstrapState>();

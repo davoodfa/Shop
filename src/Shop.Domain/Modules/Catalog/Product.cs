@@ -145,11 +145,25 @@ public class Product : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable, IP
 
     public void SyncCategories(IEnumerable<(Guid CategoryId, bool IsPrimary)> categories)
     {
-        _productCategories.Clear();
-        foreach (var (categoryId, isPrimary) in categories)
+        var desired = categories
+            .GroupBy(c => c.CategoryId)
+            .ToDictionary(g => g.Key, g => g.Any(x => x.IsPrimary));
+
+        _productCategories.RemoveAll(pc => !desired.ContainsKey(pc.CategoryId));
+
+        foreach (var (categoryId, isPrimary) in desired)
         {
-            _productCategories.Add(new ProductCategory(Id, categoryId, isPrimary));
+            var existing = _productCategories.FirstOrDefault(pc => pc.CategoryId == categoryId);
+            if (existing is not null)
+            {
+                existing.SetPrimary(isPrimary);
+            }
+            else
+            {
+                _productCategories.Add(new ProductCategory(Id, categoryId, isPrimary));
+            }
         }
+
         LastModifiedAtUtc = DateTime.UtcNow;
     }
     #endregion
@@ -247,6 +261,16 @@ public class Product : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable, IP
         foreach (var (group, name, value, displayOrder) in specs)
         {
             _specifications.Add(new ProductSpecification(Guid.NewGuid(), Id, group, name, value, displayOrder));
+        }
+        LastModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    public void SyncSpecifications(IEnumerable<(Guid AttributeId, Guid AttributeValueId, string Group, string Name, string Value, int DisplayOrder)> specs)
+    {
+        _specifications.Clear();
+        foreach (var (attributeId, attributeValueId, group, name, value, displayOrder) in specs)
+        {
+            _specifications.Add(new ProductSpecification(Guid.NewGuid(), Id, attributeId, attributeValueId, group, name, value, displayOrder));
         }
         LastModifiedAtUtc = DateTime.UtcNow;
     }

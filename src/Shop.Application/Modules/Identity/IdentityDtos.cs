@@ -1,6 +1,18 @@
 namespace Shop.Application.Modules.Identity;
 
 // Authentication & Self-Service
+public record SendOtpRequestDto(
+    string PhoneNumber);
+
+public record SendOtpResponseDto(
+    string PhoneNumber,
+    int ExpiresInSeconds,
+    string Message);
+
+public record VerifyOtpRequestDto(
+    string PhoneNumber,
+    string Code);
+
 public record RegisterRequestDto(
     string Email,
     string Password,

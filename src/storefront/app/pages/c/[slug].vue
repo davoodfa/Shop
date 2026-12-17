@@ -8,6 +8,7 @@ const sortBy = computed(() => (route.query.sortBy as string) || 'newest')
 
 const api = useApi()
 const { setPageSeo } = useSeo()
+const { storeName } = useStoreSettings()
 
 // Fetch category tree to find current category
 const { data, pending, error } = await useAsyncData(`category-page-${slug.value}-${page.value}-${sortBy.value}`, async () => {
@@ -51,6 +52,16 @@ const { data, pending, error } = await useAsyncData(`category-page-${slug.value}
   }
 })
 
+if (error.value) {
+  throw createError({
+    statusCode: error.value.statusCode || 404,
+    statusMessage: error.value.statusMessage || 'دسته‌بندی مورد نظر یافت نشد.',
+    fatal: true
+  })
+}
+
+const { resolveImage } = useMediaUrl()
+
 // Set SEO
 if (data.value?.category) {
   const cat = data.value.category
@@ -78,13 +89,40 @@ if (data.value?.category) {
     />
 
     <!-- Category Header Banner -->
-    <div v-if="data?.category" class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-100 shadow-sm">
-      <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-800 mb-2">
-        {{ data.category.name }}
-      </h1>
-      <p v-if="data.category.description" class="text-sm text-slate-500 max-w-3xl leading-relaxed">
-        {{ data.category.description }}
-      </p>
+    <div v-if="data?.category" class="bg-gradient-to-l from-emerald-50/80 via-white to-white p-6 sm:p-8 rounded-3xl border border-emerald-100/60 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6 overflow-hidden relative">
+      <div class="space-y-3 z-10 flex-1">
+        <div class="inline-flex items-center gap-2 px-3 py-1 bg-emerald-100/80 text-emerald-800 text-xs font-semibold rounded-full">
+          <span>دسته‌بندی {{ storeName }}</span>
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>تضمین سلامت و تازگی روز</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-800 tracking-tight">
+          {{ data.category.name }}
+        </h1>
+        <p v-if="data.category.description" class="text-sm text-slate-600 max-w-2xl leading-relaxed">
+          {{ data.category.description }}
+        </p>
+        <div class="flex items-center gap-4 text-xs text-slate-500 pt-1">
+          <span class="inline-flex items-center gap-1.5 font-medium">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+            ارسال سریع زیر ۲ ساعت
+          </span>
+          <span class="inline-flex items-center gap-1.5 font-medium">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            تأمین روزانه و مستقیم
+          </span>
+        </div>
+      </div>
+      <div v-if="data.category.imageUrl || data.category.iconUrl" class="w-full md:w-56 lg:w-64 shrink-0 relative aspect-[4/3] rounded-2xl overflow-hidden shadow-md border border-white">
+        <img
+          :src="resolveImage(data.category.imageUrl || data.category.iconUrl)"
+          :alt="data.category.name"
+          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          width="800"
+          height="600"
+          loading="eager"
+        />
+      </div>
     </div>
 
     <!-- Toolbar -->
@@ -98,7 +136,7 @@ if (data.value?.category) {
         <select
           :value="sortBy"
           @change="(e) => navigateTo({ query: { ...route.query, sortBy: (e.target as HTMLSelectElement).value, page: undefined } })"
-          class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-blue-500"
+          class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
         >
           <option value="newest">جدیدترین</option>
           <option value="price_asc">ارزان‌ترین</option>

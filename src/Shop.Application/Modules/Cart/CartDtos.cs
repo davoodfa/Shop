@@ -29,7 +29,9 @@ public record CartItemDetailDto(
     int Quantity,
     decimal LineTotal,
     bool IsInStock,
-    int AvailableStock);
+    int AvailableStock,
+    Guid? ProductId = null,
+    string? ProductSlug = null);
 
 public class AddItemToCartRequestDto
 {

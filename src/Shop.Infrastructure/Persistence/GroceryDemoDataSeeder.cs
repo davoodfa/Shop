@@ -106,19 +106,19 @@ public static class GroceryDemoDataSeeder
             // 2. Seed 13 Categories
             var categories = new List<Category>
             {
-                Category.Create("میوه تازه", "fresh-fruits", "انواع میوه‌های دستچین، تازه و فصلی با بهترین کیفیت", "/uploads/categories/fresh-fruits.svg", null, 1),
-                Category.Create("سبزیجات تازه", "fresh-vegetables", "انواع سبزیجات بوته‌ای، برگی و ریشه‌ای تازه", "/uploads/categories/fresh-vegetables.svg", null, 2),
-                Category.Create("لبنیات و تخم‌مرغ", "dairy-and-eggs", "شیر، ماست، پنیر، کره، خامه، دوغ و تخم‌مرغ تازه روز", "/uploads/categories/dairy-and-eggs.svg", null, 3),
-                Category.Create("گوشت و مرغ", "meat-and-poultry", "گوشت گوسفندی، گوساله و مرغ کشتار روز پاک‌شده و بهداشتی", "/uploads/categories/meat-and-poultry.svg", null, 4),
-                Category.Create("ماهی و آبزیان", "fish-and-seafood", "ماهی تازه قزل‌آلا، سالمون، میگو و آبزیان دریایی خلیج فارس و خزر", "/uploads/categories/fish-and-seafood.svg", null, 5),
-                Category.Create("نان و شیرینی", "bread-and-bakery", "انواع نان‌های سنتی، باگت فرانسوی، تست و شیرینی‌های تازه", "/uploads/categories/bread-and-bakery.svg", null, 6),
-                Category.Create("برنج و غلات", "rice-and-grains", "برنج اصیل طارم و دمسیاه شمال، جو پرک و غلات مقوی", "/uploads/categories/rice-and-grains.svg", null, 7),
-                Category.Create("حبوبات و خشکبار", "legumes-and-nuts", "عدس، لوبیا، نخود پاک‌شده، پسته، گردو و مغزیجات اعلا", "/uploads/categories/legumes-and-nuts.svg", null, 8),
-                Category.Create("ماکارونی و کنسرو", "pasta-and-canned", "انواع اسپاگتی، پاستا، رب گوجه‌فرنگی و کنسروهای غذایی", "/uploads/categories/pasta-and-canned.svg", null, 9),
-                Category.Create("نوشیدنی‌ها", "beverages", "آبمیوه طبیعی، چای اعلا، نوشابه، ماءالشعیر و آب معدنی", "/uploads/categories/beverages.svg", null, 10),
-                Category.Create("تنقلات و شکلات", "snacks-and-sweets", "انواع شکلات، بیسکویت، چیپس، پفک و ویفر مرغوب", "/uploads/categories/snacks-and-sweets.svg", null, 11),
-                Category.Create("مواد غذایی منجمد", "frozen-foods", "سیب‌زمینی نیمه‌آماده، فلافل، بستنی و سبزیجات منجمد", "/uploads/categories/frozen-foods.svg", null, 12),
-                Category.Create("شوینده و بهداشت", "detergents-and-hygiene", "مایع ظرفشویی، ژل لباسشویی، دستمال کاغذی و صابون", "/uploads/categories/detergents-and-hygiene.svg", null, 13)
+                Category.Create("میوه تازه", "fresh-fruits", "انواع میوه‌های دستچین، تازه و فصلی با بهترین کیفیت", "/uploads/categories/fresh-fruits.webp", null, 1),
+                Category.Create("سبزیجات تازه", "fresh-vegetables", "انواع سبزیجات بوته‌ای، برگی و ریشه‌ای تازه", "/uploads/categories/fresh-vegetables.webp", null, 2),
+                Category.Create("لبنیات و تخم‌مرغ", "dairy-and-eggs", "شیر، ماست، پنیر، کره، خامه، دوغ و تخم‌مرغ تازه روز", "/uploads/categories/dairy-and-eggs.webp", null, 3),
+                Category.Create("گوشت و مرغ", "meat-and-poultry", "گوشت گوسفندی، گوساله و مرغ کشتار روز پاک‌شده و بهداشتی", "/uploads/categories/meat-and-poultry.webp", null, 4),
+                Category.Create("ماهی و آبزیان", "fish-and-seafood", "ماهی تازه قزل‌آلا، سالمون، میگو و آبزیان دریایی خلیج فارس و خزر", "/uploads/categories/fish-and-seafood.webp", null, 5),
+                Category.Create("نان و شیرینی", "bread-and-bakery", "انواع نان‌های سنتی، باگت فرانسوی، تست و شیرینی‌های تازه", "/uploads/categories/bread-and-bakery.webp", null, 6),
+                Category.Create("برنج و غلات", "rice-and-grains", "برنج اصیل طارم و دمسیاه شمال، جو پرک و غلات مقوی", "/uploads/categories/rice-and-grains.webp", null, 7),
+                Category.Create("حبوبات و خشکبار", "legumes-and-nuts", "عدس، لوبیا، نخود پاک‌شده، پسته، گردو و مغزیجات اعلا", "/uploads/categories/legumes-and-nuts.webp", null, 8),
+                Category.Create("ماکارونی و کنسرو", "pasta-and-canned", "انواع اسپاگتی، پاستا، رب گوجه‌فرنگی و کنسروهای غذایی", "/uploads/categories/pasta-and-canned.webp", null, 9),
+                Category.Create("نوشیدنی‌ها", "beverages", "آبمیوه طبیعی، چای اعلا، نوشابه، ماءالشعیر و آب معدنی", "/uploads/categories/beverages.webp", null, 10),
+                Category.Create("تنقلات و شکلات", "snacks-and-sweets", "انواع شکلات، بیسکویت، چیپس، پفک و ویفر مرغوب", "/uploads/categories/snacks-and-sweets.webp", null, 11),
+                Category.Create("مواد غذایی منجمد", "frozen-foods", "سیب‌زمینی نیمه‌آماده، فلافل، بستنی و سبزیجات منجمد", "/uploads/categories/frozen-foods.webp", null, 12),
+                Category.Create("شوینده و بهداشت", "detergents-and-hygiene", "مایع ظرفشویی، ژل لباسشویی، دستمال کاغذی و صابون", "/uploads/categories/detergents-and-hygiene.webp", null, 13)
             };
 
             foreach (var cat in categories)
@@ -193,8 +193,8 @@ public static class GroceryDemoDataSeeder
                     v.SetProvenance(DataOrigin.DemoSeed, seedBatch.Id);
                 }
 
-                // Add local SVG image
-                var imgUrl = $"/uploads/products/{p.Slug}.svg";
+                // Add local WebP image
+                var imgUrl = $"/uploads/products/{p.Slug}.webp";
                 product.AddImage(imgUrl, p.Name, isMain: true, displayOrder: 0);
 
                 foreach (var img in product.Images)
@@ -231,7 +231,7 @@ public static class GroceryDemoDataSeeder
             logger.LogInformation("Successfully inserted {Count} grocery products.", products.Count);
 
             // 5. Seed Central Warehouse & Initial Stock
-            var centralWarehouse = await context.Warehouses.FirstOrDefaultAsync(w => w.Code == "WH-CENTRAL-01");
+            var centralWarehouse = await context.Warehouses.FirstOrDefaultAsync(w => w.Code == "WH-CENTRAL-01" || (w.IsDefault && w.IsActive));
             if (centralWarehouse is null)
             {
                 centralWarehouse = Warehouse.Create("WH-CENTRAL-01", "انبار مرکزی سوپرمارکت تازهچین", "تهران، میدان آزادی، بلوار شهید لشگری، مجتمع ترابری تازهچین", isDefault: true);
@@ -311,7 +311,7 @@ public static class GroceryDemoDataSeeder
                 var b1 = Banner.Create(
                     "طراوت و تازگی مواد غذایی، هر روز در خانه شما",
                     "ارسال اکسپرس زیر ۲ ساعت در تهران با تازه‌چین",
-                    "/uploads/banners/banner-hero-fresh.svg",
+                    "/uploads/banners/banner-hero-fresh.webp",
                     "/products",
                     "HomeHero",
                     1);
@@ -320,7 +320,7 @@ public static class GroceryDemoDataSeeder
                 var b2 = Banner.Create(
                     "جشنواره تخفیف‌های پروتئین و لبنیات",
                     "تا ۳۰٪ تخفیف روی منتخب محصولات کاله، میهن و پگاه",
-                    "/uploads/banners/banner-hero-discount.svg",
+                    "/uploads/banners/banner-hero-discount.webp",
                     "/c/dairy-and-eggs",
                     "HomeHero",
                     2);
@@ -329,7 +329,7 @@ public static class GroceryDemoDataSeeder
                 var b3 = Banner.Create(
                     "میوه و سبزیجات تازه دستچین روز",
                     "ضمانت ۱۰۰٪ سلامت، تازگی و بازگشت بی‌قیدوشرط کالا",
-                    "/uploads/banners/banner-mid-fruits.svg",
+                    "/uploads/banners/banner-mid-fruits.webp",
                     "/c/fresh-fruits",
                     "HomeMid",
                     1);
@@ -338,7 +338,7 @@ public static class GroceryDemoDataSeeder
                 var b4 = Banner.Create(
                     "خرید آسان خواربار و مایحتاج روزانه خانه",
                     "بهترین قیمت برنج طارم، روغن، پاستا و شوینده‌ها",
-                    "/uploads/banners/banner-mid-pantry.svg",
+                    "/uploads/banners/banner-mid-pantry.webp",
                     "/c/rice-and-grains",
                     "HomeMid",
                     2);

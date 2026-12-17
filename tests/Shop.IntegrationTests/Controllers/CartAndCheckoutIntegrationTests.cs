@@ -398,4 +398,131 @@ public class CartAndCheckoutIntegrationTests : IClassFixture<CustomWebApplicatio
             stockItem1.QuantityAvailable.Should().Be(5);
         }
     }
+
+    [Fact]
+    public async Task OrphanedOrDeletedCartVariant_ShouldBePrunedAutomatically_AndNotBlockCheckout()
+    {
+        // Arrange: Customer adds a valid product and also has an orphaned variant in DB cart
+        var customerToken = await RegisterAndLoginCustomerAsync("StaleCart");
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", customerToken);
+
+        var (_, validVariantId) = await SetupProductWithStockAsync("VALID_ITEM", 30000m, 50);
+        var (deletedProductId, deletedVariantId) = await SetupProductWithStockAsync("DELETED_ITEM", 20000m, 10);
+
+        await client.PostAsJsonAsync("/api/v1/storefront/cart/items", new { variantId = validVariantId, quantity = 2 });
+        await client.PostAsJsonAsync("/api/v1/storefront/cart/items", new { variantId = deletedVariantId, quantity = 1 });
+
+        // Simulate orphaned CartItem directly (e.g., variant hard-deleted or left over from older DB state)
+        var orphanVariantId = Guid.NewGuid();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+            var cart = await db.Carts.Include(c => c.Items).FirstAsync(c => c.Items.Any(i => i.ProductVariantId == validVariantId));
+            cart.AddItem(orphanVariantId, 1);
+            await db.SaveChangesAsync();
+        }
+
+        // Also delete the second product via Admin API (which should clean its CartItems immediately)
+        var adminToken = await GetAdminTokenAsync();
+        var delReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/admin/products/{deletedProductId}");
+        delReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var delResp = await _client.SendAsync(delReq);
+        delResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Act 1: Estimate checkout directly (even before GET /cart) should prune orphaned item and proceed cleanly
+        var shippingMethodId = await GetActiveShippingMethodIdAsync();
+        var estimateResp = await client.PostAsJsonAsync("/api/v1/storefront/checkout/estimate", new
+        {
+            shippingMethodId = shippingMethodId,
+            province = "قم",
+            city = "قم",
+            postalCode = "3711153385",
+            country = "ایران"
+        });
+        estimateResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var estimate = (await estimateResp.Content.ReadFromJsonAsync<ApiResponse<CheckoutEstimateDto>>(_jsonOptions))!.Data!;
+
+        // Assert 1: Only valid item remains and checkout is NOT blocked
+        estimate.CanProceedToOrder.Should().BeTrue();
+        estimate.BlockingIssues.Should().BeEmpty();
+        estimate.Items.Should().HaveCount(1);
+        estimate.Items[0].ProductVariantId.Should().Be(validVariantId);
+        estimate.Subtotal.Should().Be(60000m);
+
+        // Act 2: GET /cart also reflects cleaned cart and DB has no orphaned CartItems
+        var cartResp = await client.GetAsync("/api/v1/storefront/cart");
+        cartResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cartDto = (await cartResp.Content.ReadFromJsonAsync<ApiResponse<CartDto>>(_jsonOptions))!.Data!;
+        cartDto.Items.Should().HaveCount(1);
+        cartDto.Items[0].ProductVariantId.Should().Be(validVariantId);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+            var hasOrphan = await db.CartItems.AnyAsync(ci => ci.ProductVariantId == orphanVariantId || ci.ProductVariantId == deletedVariantId);
+            hasOrphan.Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task InactiveVariantInCart_ShouldBlockCheckoutWithPersianProductName_InsteadOfRawGuid()
+    {
+        // Arrange
+        var customerToken = await RegisterAndLoginCustomerAsync("InactiveVar");
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", customerToken);
+
+        var (productId, variantId) = await SetupProductWithStockAsync("INACTIVE_VAR", 45000m, 10);
+        await client.PostAsJsonAsync("/api/v1/storefront/cart/items", new { variantId = variantId, quantity = 1 });
+
+        // Admin deactivates the variant
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+            var variant = await db.ProductVariants.FirstAsync(v => v.Id == variantId);
+            variant.SetActive(false);
+            await db.SaveChangesAsync();
+        }
+
+        // Act: Estimate checkout
+        var shippingMethodId = await GetActiveShippingMethodIdAsync();
+        var estimateResp = await client.PostAsJsonAsync("/api/v1/storefront/checkout/estimate", new
+        {
+            shippingMethodId = shippingMethodId,
+            province = "تهران",
+            city = "تهران",
+            postalCode = "1987654321",
+            country = "ایران"
+        });
+        estimateResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var estimate = (await estimateResp.Content.ReadFromJsonAsync<ApiResponse<CheckoutEstimateDto>>(_jsonOptions))!.Data!;
+
+        // Assert
+        estimate.CanProceedToOrder.Should().BeFalse();
+        estimate.BlockingIssues.Should().ContainSingle();
+        estimate.BlockingIssues[0].Should().Contain("INACTIVE_VAR");
+        estimate.BlockingIssues[0].Should().NotContain(variantId.ToString());
+        estimate.Items.Should().ContainSingle();
+        estimate.Items[0].IsAvailable.Should().BeFalse();
+
+        // Act 2: Attempt to create order should fail with BadRequest
+        var orderResp = await client.PostAsJsonAsync("/api/v1/storefront/checkout/order", new
+        {
+            shippingMethodId = shippingMethodId,
+            shippingAddress = new
+            {
+                firstName = "رضا",
+                lastName = "فراهانی",
+                phoneNumber = "09120001122",
+                country = "ایران",
+                province = "قم",
+                city = "قم",
+                postalCode = "3711153385",
+                streetAddress = "خیابان استقلال"
+            },
+            idempotencyKey = $"ord-inactive-{Guid.NewGuid():N}"
+        });
+        orderResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

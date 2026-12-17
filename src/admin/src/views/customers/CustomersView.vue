@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { api, notify, type PagedList } from '@/services/api'
+import AdminPageHeader from '@/components/common/AdminPageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 
 interface CustomerUser {
   id: string
@@ -16,6 +19,11 @@ interface CustomerUser {
 const customers = ref<CustomerUser[]>([])
 const isLoading = ref(false)
 const search = ref('')
+
+const breadcrumbs = [
+  { title: 'پیشخوان', to: '/dashboard' },
+  { title: 'مشتریان', to: '/customers' }
+]
 
 const loadData = async () => {
   isLoading.value = true
@@ -59,7 +67,11 @@ const unlockAccount = async (user: CustomerUser) => {
 
 const formatDate = (iso: string) => {
   try {
-    return new Date(iso).toLocaleDateString('fa-IR')
+    return new Date(iso).toLocaleDateString('fa-IR', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    })
   } catch {
     return iso
   }
@@ -67,22 +79,36 @@ const formatDate = (iso: string) => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="d-flex align-center justify-space-between mb-4">
-      <div>
-        <h1 class="text-h5 font-weight-black text-slate-800">مدیریت مشتریان</h1>
-        <p class="text-caption text-grey">مشاهده، مدیریت دسترسی و رفع قفل امنیتی حساب‌های مشتریان</p>
-      </div>
-    </div>
+  <div class="customers-view">
+    <!-- Header -->
+    <AdminPageHeader
+      title="مدیریت مشتریان"
+      description="مشاهده حساب‌های کاربری، کنترل وضعیت دسترسی و رفع قفل امنیتی ورود"
+      :breadcrumbs="breadcrumbs"
+      :count="customers.length"
+      count-label="مشتری"
+    >
+      <template #actions>
+        <v-btn
+          variant="outlined"
+          color="slate-600"
+          prepend-icon="mdi-refresh"
+          :loading="isLoading"
+          @click="loadData"
+        >
+          تازه‌سازی
+        </v-btn>
+      </template>
+    </AdminPageHeader>
 
-    <!-- Filter Card -->
-    <v-card elevation="2" rounded="xl" class="pa-4 mb-4">
-      <v-row align="center">
-        <v-col cols="12" md="6">
+    <!-- Search Toolbar -->
+    <div class="fm-card mb-4 pa-4">
+      <v-row dense align="center">
+        <v-col cols="12" sm="8" md="6">
           <v-text-field
             v-model="search"
             prepend-inner-icon="mdi-magnify"
-            label="جستجوی نام یا ایمیل مشتری..."
+            placeholder="جستجوی نام، نام خانوادگی یا ایمیل مشتری..."
             variant="outlined"
             density="compact"
             hide-details
@@ -91,73 +117,145 @@ const formatDate = (iso: string) => {
             @click:clear="loadData"
           ></v-text-field>
         </v-col>
-        <v-col cols="12" md="3">
-          <v-btn color="primary" variant="tonal" prepend-icon="mdi-filter" block @click="loadData">
-            جستجو
+        <v-col cols="12" sm="4" md="3">
+          <v-btn
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-filter-outline"
+            block
+            @click="loadData"
+          >
+            اعمال فیلتر
           </v-btn>
         </v-col>
       </v-row>
-    </v-card>
+    </div>
 
-    <v-card elevation="2" rounded="xl">
-      <v-table hover density="comfortable">
+    <!-- Table -->
+    <div class="fm-card fm-table-wrapper">
+      <table class="fm-table">
         <thead>
           <tr>
-            <th class="text-right">نام مشتری</th>
+            <th class="text-right">مشتری</th>
             <th class="text-right">ایمیل</th>
             <th class="text-right">شماره تماس</th>
-            <th class="text-right">وضعیت حساب</th>
-            <th class="text-right">قفل امنیتی</th>
+            <th class="text-center">وضعیت حساب</th>
+            <th class="text-center">امنیت حساب</th>
             <th class="text-right">تاریخ عضویت</th>
             <th class="text-center">عملیات</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="isLoading">
-            <td colspan="7" class="text-center py-6">در حال بارگذاری لیست مشتریان...</td>
-          </tr>
-          <tr v-else-if="customers.length === 0">
-            <td colspan="7" class="text-center py-6 text-grey">مشتری‌ای یافت نشد.</td>
-          </tr>
-          <tr v-for="c in customers" :key="c.id">
-            <td class="font-weight-bold">{{ c.firstName }} {{ c.lastName }}</td>
-            <td class="font-mono text-caption">{{ c.email }}</td>
-            <td class="font-mono text-caption">{{ c.phoneNumber || '-' }}</td>
-            <td>
-              <v-chip size="x-small" :color="c.isActive ? 'success' : 'error'">
-                {{ c.isActive ? 'فعال' : 'مسدود' }}
-              </v-chip>
-            </td>
-            <td>
-              <v-chip size="x-small" :color="c.isLockedOut ? 'error' : 'success'">
-                {{ c.isLockedOut ? 'قفل شده' : 'عادی' }}
-              </v-chip>
-            </td>
-            <td class="text-caption">{{ formatDate(c.createdAtUtc) }}</td>
-            <td class="text-center">
-              <v-btn
-                v-if="c.isLockedOut"
-                size="small"
-                variant="tonal"
-                color="warning"
-                prepend-icon="mdi-lock-open-outline"
-                @click="unlockAccount(c)"
-                class="me-2"
-              >
-                رفع قفل
-              </v-btn>
-              <v-btn
-                size="small"
-                variant="text"
-                :color="c.isActive ? 'error' : 'success'"
-                @click="toggleStatus(c)"
-              >
-                {{ c.isActive ? 'مسدودسازی' : 'فعال‌سازی' }}
-              </v-btn>
+
+        <!-- Loading -->
+        <tbody v-if="isLoading">
+          <LoadingSkeleton :rows="5" :cols="7" />
+        </tbody>
+
+        <!-- Empty -->
+        <tbody v-else-if="customers.length === 0">
+          <tr>
+            <td colspan="7" class="pa-0">
+              <EmptyState
+                title="مشتری‌ای یافت نشد"
+                description="عبارت دیگری را جستجو کنید یا فیلترها را پاکسازی نمایید."
+              />
             </td>
           </tr>
         </tbody>
-      </v-table>
-    </v-card>
+
+        <!-- Rows -->
+        <tbody v-else>
+          <tr v-for="c in customers" :key="c.id">
+            <!-- Customer -->
+            <td>
+              <div class="d-flex align-center gap-3">
+                <v-avatar color="primary-lighten-5" size="38" class="text-primary font-weight-bold">
+                  {{ (c.firstName?.[0] || 'م') }}
+                </v-avatar>
+                <div class="d-flex flex-column">
+                  <span class="font-weight-bold text-slate-800">{{ c.firstName }} {{ c.lastName }}</span>
+                  <span class="text-caption text-slate-400">شناسه: {{ c.id.slice(0, 8) }}</span>
+                </div>
+              </div>
+            </td>
+
+            <!-- Email -->
+            <td>
+              <span class="font-mono text-caption text-slate-700 force-ltr">{{ c.email }}</span>
+            </td>
+
+            <!-- Phone -->
+            <td>
+              <span v-if="c.phoneNumber" class="font-mono text-caption text-slate-700 force-ltr">
+                {{ c.phoneNumber }}
+              </span>
+              <span v-else class="text-slate-400 text-caption">—</span>
+            </td>
+
+            <!-- Status -->
+            <td class="text-center">
+              <v-chip
+                size="small"
+                variant="tonal"
+                :color="c.isActive ? 'success' : 'error'"
+                class="font-weight-medium"
+              >
+                {{ c.isActive ? 'فعال' : 'مسدود شده' }}
+              </v-chip>
+            </td>
+
+            <!-- Security / Lock -->
+            <td class="text-center">
+              <v-chip
+                size="small"
+                variant="tonal"
+                :color="c.isLockedOut ? 'error' : 'slate-500'"
+                class="font-weight-medium"
+              >
+                {{ c.isLockedOut ? 'قفل شده' : 'عادی' }}
+              </v-chip>
+            </td>
+
+            <!-- Join Date -->
+            <td>
+              <span class="text-caption text-slate-600">{{ formatDate(c.createdAtUtc) }}</span>
+            </td>
+
+            <!-- Actions -->
+            <td class="text-center">
+              <div class="d-inline-flex align-center gap-1">
+                <v-btn
+                  v-if="c.isLockedOut"
+                  size="small"
+                  variant="tonal"
+                  color="warning"
+                  prepend-icon="mdi-lock-open-outline"
+                  class="font-weight-medium"
+                  @click="unlockAccount(c)"
+                >
+                  رفع قفل
+                </v-btn>
+                <v-btn
+                  size="small"
+                  variant="outlined"
+                  :color="c.isActive ? 'error' : 'success'"
+                  class="font-weight-medium"
+                  @click="toggleStatus(c)"
+                >
+                  {{ c.isActive ? 'مسدودسازی' : 'فعال‌سازی' }}
+                </v-btn>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.customers-view {
+  display: flex;
+  flex-direction: column;
+}
+</style>

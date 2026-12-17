@@ -63,9 +63,16 @@ public class AdminStoreSetupController : ApiController
         }
 
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? Guid.Empty.ToString();
-        using var stream = file.OpenReadStream();
-        var count = await _setupService.ImportCatalogCsvAsync(stream, userId, cancellationToken);
-        return Ok(new ApiResponse<int>(true, count, $"تعداد {count} کالا با موفقیت وارد سامانه گردید."));
+        try
+        {
+            using var stream = file.OpenReadStream();
+            var count = await _setupService.ImportCatalogCsvAsync(stream, userId, cancellationToken);
+            return Ok(new ApiResponse<int>(true, count, $"تعداد {count} کالا با موفقیت وارد سامانه گردید."));
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        {
+            return BadRequest(new ApiResponse<string>(false, null, ex.Message));
+        }
     }
 
     [HttpPost("publish")]

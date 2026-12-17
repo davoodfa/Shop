@@ -16,6 +16,8 @@ Allow: /
 Allow: /products
 Allow: /c/*
 Allow: /p/*
+Allow: /blog
+Allow: /blog/*
 Allow: /page/*
 Allow: /contact
 

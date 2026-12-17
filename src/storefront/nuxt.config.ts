@@ -16,8 +16,8 @@ export default defineNuxtConfig({
     public: {
       apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL || 'http://localhost:5000',
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
-      siteName: 'فروشگاه اینترنتی مدرن',
-      siteDescription: 'پلتفرم جامع خرید آنلاین انواع کالای اصل با ارسال سریع، ضمانت اصالت و بهترین قیمت'
+      siteName: 'هایپر پروتئین طبیعت',
+      siteDescription: 'خرید آنلاین انواع گوشت تازه، مرغ، ماهی، مواد پروتئینی و مایحتاج روز با تضمین کیفیت و ارسال سریع'
     }
   },
   app: {
@@ -26,18 +26,26 @@ export default defineNuxtConfig({
         lang: 'fa',
         dir: 'rtl'
       },
-      title: 'فروشگاه اینترنتی',
-      titleTemplate: '%s | فروشگاه اینترنتی',
+      title: 'هایپر پروتئین طبیعت',
+      titleTemplate: '%s | هایپر پروتئین طبیعت',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: 'خرید اینترنتی انواع کالا با بهترین قیمت و ارسال سریع' },
-        { property: 'og:site_name', content: 'فروشگاه اینترنتی' },
+        { name: 'description', content: 'هایپر پروتئین طبیعت - خرید آسان گوشت، مرغ، ماهی و مایحتاج روزانه با ارسال سریع و ضمانت تازگی' },
+        { property: 'og:site_name', content: 'هایپر پروتئین طبیعت' },
         { property: 'og:locale', content: 'fa_IR' },
-        { name: 'theme-color', content: '#2563eb' }
+        { name: 'theme-color', content: '#16a34a' }
       ],
       link: [
-        { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }
+        { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+        { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
+        {
+          rel: 'preload',
+          href: '/fonts/estedad/Estedad-VF.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous'
+        }
       ]
     }
   },
@@ -47,6 +55,8 @@ export default defineNuxtConfig({
     '/products': { isr: 60 },
     '/c/**': { isr: 60 },
     '/p/**': { isr: 60 },
+    '/blog': { isr: 60 },
+    '/blog/**': { isr: 60 },
     '/page/**': { isr: 300 },
     '/contact': { prerender: true },
     // Personal, Auth and Checkout pages: strict no-cache

@@ -2,18 +2,123 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>پنل مدیریت فروشگاه آنلاین</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <title>پنل مدیریت هایپر پروتئین طبیعت</title>
+    <!-- Preload primary variable font -->
+    <link rel="preload" href="/fonts/estedad/Estedad-VF.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
     <style>
-      body, html {
-        font-family: 'Vazirmatn', 'Tahoma', system-ui, -apple-system, sans-serif !important;
+      :root {
+        --font-primary: 'Estedad', Tahoma, system-ui, -apple-system, sans-serif;
+        --font-size-xs: 0.75rem;
+        --font-size-sm: 0.875rem;
+        --font-size-base: 1rem;
+        --font-size-lg: 1.125rem;
+        --font-size-xl: 1.25rem;
+        --font-size-2xl: 1.5rem;
+        --font-size-3xl: 1.875rem;
+
+        --font-weight-regular: 400;
+        --font-weight-medium: 500;
+        --font-weight-semibold: 600;
+        --font-weight-bold: 700;
+        --font-weight-extrabold: 800;
       }
-      .v-application {
-        font-family: 'Vazirmatn', 'Tahoma', system-ui, -apple-system, sans-serif !important;
+
+      /* Estedad Variable Font (100 to 900) */
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-VF.woff2') format('woff2-variations'),
+             url('/fonts/estedad/Estedad-VF.woff2') format('woff2'),
+             url('/fonts/estedad/Estedad[wght].woff2') format('woff2');
+        font-weight: 100 900;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      /* Static Fallbacks */
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-Thin.woff2') format('woff2');
+        font-weight: 100;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-ExtraLight.woff2') format('woff2');
+        font-weight: 200;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-Light.woff2') format('woff2');
+        font-weight: 300;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-Regular.woff2') format('woff2');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-Medium.woff2') format('woff2');
+        font-weight: 500;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-SemiBold.woff2') format('woff2');
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-Bold.woff2') format('woff2');
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-ExtraBold.woff2') format('woff2');
+        font-weight: 800;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Estedad';
+        src: url('/fonts/estedad/Estedad-Black.woff2') format('woff2');
+        font-weight: 900;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      body, html {
+        font-family: 'Estedad', Tahoma, system-ui, -apple-system, sans-serif !important;
+        direction: rtl;
+        text-align: right;
+        letter-spacing: 0;
+      }
+      .v-application,
+      button,
+      input,
+      textarea,
+      select {
+        font-family: 'Estedad', Tahoma, system-ui, -apple-system, sans-serif !important;
+      }
+      .force-ltr, [dir="ltr"] {
+        direction: ltr !important;
+        text-align: left !important;
+        unicode-bidi: isolate;
       }
     </style>
   </head>

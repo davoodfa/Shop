@@ -60,7 +60,9 @@ public class StorefrontPaymentsController : ApiController
     {
         // Support both GET redirects and POST webhooks
         var finalAuthority = authority ?? body?.Authority;
-        var finalStatus = status ?? body?.Status ?? "OK";
+        // Do NOT default a missing status to "OK": an unknown status must be treated as
+        // unresolved and verified server-to-server, never as an implicit success.
+        var finalStatus = status ?? body?.Status;
         var finalRefId = referenceId ?? body?.ReferenceId;
 
         var callbackDto = new PaymentCallbackRequestDto(

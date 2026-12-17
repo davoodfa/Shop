@@ -1,0 +1,417 @@
+/* =============================================================================
+   FreshMart / فروشگاه تازه‌چین - Unified Admin Design Tokens & Typography
+   ============================================================================= */
+
+:root {
+  /* Brand Fresh Green Palette */
+  --fm-color-primary: #16a34a;
+  --fm-color-primary-hover: #15803d;
+  --fm-color-primary-active: #166534;
+  --fm-color-primary-light: #22c55e;
+  --fm-color-primary-50: #f0fdf4;
+  --fm-color-primary-100: #dcfce7;
+  --fm-color-primary-200: #bbf7d0;
+
+  /* Neutral Slate Palette */
+  --fm-color-slate-50: #f8fafc;
+  --fm-color-slate-100: #f1f5f9;
+  --fm-color-slate-200: #e2e8f0;
+  --fm-color-slate-300: #cbd5e1;
+  --fm-color-slate-400: #94a3b8;
+  --fm-color-slate-500: #64748b;
+  --fm-color-slate-600: #475569;
+  --fm-color-slate-700: #334155;
+  --fm-color-slate-800: #1e293b;
+  --fm-color-slate-900: #0f172a;
+
+  /* Semantic Feedback Palette */
+  --fm-color-success: #16a34a;
+  --fm-color-success-bg: #f0fdf4;
+  --fm-color-success-border: #bbf7d0;
+
+  --fm-color-warning: #d97706;
+  --fm-color-warning-bg: #fffbeb;
+  --fm-color-warning-border: #fde68a;
+
+  --fm-color-danger: #dc2626;
+  --fm-color-danger-bg: #fef2f2;
+  --fm-color-danger-border: #fecaca;
+
+  --fm-color-info: #0284c7;
+  --fm-color-info-bg: #f0f9ff;
+  --fm-color-info-border: #bae6fd;
+
+  /* Surface & Border Tokens */
+  --fm-surface: #ffffff;
+  --fm-surface-muted: #f8fafc;
+  --fm-surface-card: #ffffff;
+  --fm-border-color: #e2e8f0;
+  --fm-border-subtle: #f1f5f9;
+  --fm-border-strong: #cbd5e1;
+
+  /* Restrained Shadows */
+  --fm-shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --fm-shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.06);
+  --fm-shadow-md: 0 4px 6px -1px rgb(15 23 42 / 0.07), 0 2px 4px -2px rgb(15 23 42 / 0.05);
+  --fm-shadow-lg: 0 10px 15px -3px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.04);
+  --fm-shadow-card: 0 2px 8px -2px rgb(15 23 42 / 0.06), 0 1px 4px -1px rgb(15 23 42 / 0.04);
+
+  /* Border Radius */
+  --fm-radius-xs: 4px;
+  --fm-radius-sm: 6px;
+  --fm-radius-md: 10px;
+  --fm-radius-lg: 14px;
+  --fm-radius-xl: 18px;
+  --fm-radius-full: 9999px;
+
+  /* Estedad Persian Typography System Weights */
+  --fm-font-family: 'Estedad', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --fm-font-mono: 'JetBrains Mono', 'Fira Code', Consolas, Monaco, monospace;
+
+  --fm-weight-page-title: 700;
+  --fm-weight-section-title: 700;
+  --fm-weight-table-header: 600;
+  --fm-weight-product-name: 600;
+  --fm-weight-price: 700;
+  --fm-weight-nav: 500;
+  --fm-weight-button: 600;
+  --fm-weight-body: 400;
+  --fm-weight-secondary: 400;
+
+  /* Typography Scales */
+  --fm-font-xs: 0.75rem;     /* 12px */
+  --fm-font-sm: 0.84375rem;  /* 13.5px */
+  --fm-font-base: 0.9375rem; /* 15px */
+  --fm-font-md: 1rem;        /* 16px */
+  --fm-font-lg: 1.125rem;    /* 18px */
+  --fm-font-xl: 1.25rem;     /* 20px */
+  --fm-font-2xl: 1.5rem;     /* 24px */
+}
+
+/* Global RTL and Body Overrides */
+html, body {
+  font-family: var(--fm-font-family) !important;
+  direction: rtl;
+  text-align: right;
+  background-color: var(--fm-color-slate-50);
+  color: var(--fm-color-slate-800);
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* All Vuetify & HTML Input Typography */
+.v-application,
+button,
+input,
+textarea,
+select,
+.v-btn,
+.v-card,
+.v-table,
+.v-list-item,
+.v-chip {
+  font-family: var(--fm-font-family) !important;
+}
+
+/* LTR and Technical Data Isolation (SKU, URLs, Currency Codes) */
+.force-ltr,
+[dir="ltr"],
+.code-ltr,
+.sku-badge {
+  direction: ltr !important;
+  text-align: left !important;
+  unicode-bidi: isolate;
+}
+
+.sku-badge {
+  font-family: var(--fm-font-mono) !important;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  white-space: nowrap !important;
+  display: inline-block;
+}
+
+/* Reusable Design System Utilities */
+.fm-card {
+  background: var(--fm-surface);
+  border: 1px solid var(--fm-border-color);
+  border-radius: var(--fm-radius-xl);
+  box-shadow: var(--fm-shadow-card);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fm-card-subtle {
+  background: var(--fm-surface-muted);
+  border: 1px solid var(--fm-border-color);
+  border-radius: var(--fm-radius-lg);
+}
+
+.fm-table-wrapper {
+  background: var(--fm-surface);
+  border: 1px solid var(--fm-border-color);
+  border-radius: var(--fm-radius-xl);
+  overflow: hidden;
+  box-shadow: var(--fm-shadow-card);
+}
+
+/* Custom Table Polish */
+.fm-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.fm-table th {
+  background-color: #f8fafc !important;
+  color: var(--fm-color-slate-600) !important;
+  font-weight: var(--fm-weight-table-header) !important;
+  font-size: var(--fm-font-sm) !important;
+  padding: 12px 16px !important;
+  border-bottom: 1px solid var(--fm-border-color) !important;
+  white-space: nowrap;
+}
+
+.fm-table td {
+  padding: 14px 16px !important;
+  border-bottom: 1px solid var(--fm-border-subtle) !important;
+  color: var(--fm-color-slate-700);
+  font-size: var(--fm-font-base);
+  vertical-align: middle;
+}
+
+.fm-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.fm-table tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+.fm-table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* Image Thumbnail Container */
+.fm-thumbnail {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--fm-radius-md);
+  object-fit: cover;
+  background-color: var(--fm-color-slate-100);
+  border: 1px solid var(--fm-border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.fm-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Price Styling */
+.fm-price {
+  font-weight: var(--fm-weight-price);
+  color: var(--fm-color-slate-900);
+  font-size: 0.95rem;
+}
+
+.fm-currency {
+  font-size: 0.75rem;
+  color: var(--fm-color-slate-500);
+  margin-right: 2px;
+  font-weight: 400;
+}
+
+/* Badges */
+.fm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--fm-radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.fm-badge-published {
+  background-color: var(--fm-color-success-bg);
+  color: var(--fm-color-success);
+  border: 1px solid var(--fm-color-success-border);
+}
+
+.fm-badge-draft {
+  background-color: var(--fm-color-slate-100);
+  color: var(--fm-color-slate-600);
+  border: 1px solid var(--fm-color-slate-300);
+}
+
+.fm-badge-archived {
+  background-color: var(--fm-color-danger-bg);
+  color: var(--fm-color-danger);
+  border: 1px solid var(--fm-color-danger-border);
+}
+
+.fm-badge-in-stock {
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.fm-badge-out-of-stock {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+/* Empty State Styling */
+.fm-empty-state {
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.fm-empty-state-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background-color: var(--fm-color-slate-100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  color: var(--fm-color-slate-400);
+}
+
+.fm-empty-state-title {
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: var(--fm-color-slate-800);
+  margin-bottom: 6px;
+}
+
+.fm-empty-state-desc {
+  font-size: 0.875rem;
+  color: var(--fm-color-slate-500);
+  max-width: 380px;
+  margin-bottom: 20px;
+}
+
+/* =============================================================================
+   Article Thumbnails, Media Dropzone, and Unified Layout Classes
+   ============================================================================= */
+
+/* Article Thumbnail Container in Admin Tables and Lists (~130x90px) */
+.article-thumb-container {
+  width: 130px;
+  height: 90px;
+  min-width: 130px;
+  max-width: 130px;
+  border-radius: var(--fm-radius-md);
+  overflow: hidden;
+  background-color: var(--fm-color-slate-100);
+  border: 1px solid var(--fm-border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: var(--fm-shadow-xs);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.article-thumb-container:hover {
+  box-shadow: var(--fm-shadow-sm);
+}
+
+.article-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Article Table Cell Alignment & Truncation */
+.article-table td {
+  vertical-align: middle !important;
+}
+
+.article-table-title-cell {
+  max-width: 320px;
+  min-width: 200px;
+}
+
+.article-table-title {
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: var(--fm-color-slate-800);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.45;
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+
+.article-table-slug {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--fm-font-mono);
+  font-size: 0.72rem;
+  color: var(--fm-color-slate-400);
+  direction: ltr;
+  text-align: left;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.article-table-actions {
+  width: 170px;
+  min-width: 170px;
+  white-space: nowrap;
+}
+
+/* Upload Modal Dropzone */
+.fm-upload-dropzone {
+  border: 2px dashed var(--fm-border-strong);
+  border-radius: var(--fm-radius-lg);
+  padding: 24px 16px;
+  text-align: center;
+  background-color: var(--fm-color-slate-50);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  min-height: 145px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.fm-upload-dropzone:hover,
+.fm-upload-dropzone--active {
+  border-color: var(--fm-color-primary);
+  background-color: var(--fm-color-primary-50);
+}
+
+.fm-selected-file-card {
+  border: 1px solid var(--fm-border-color);
+  background-color: var(--fm-surface);
+  border-radius: var(--fm-radius-md);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

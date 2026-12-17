@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
-import type { CartDto } from '~/types/api'
+import type { CartDto, CartItemDto, ProductDetailDto, ProductSummaryDto } from '~/types/api'
 
 export const useCartStore = defineStore('cart', () => {
   const cart = ref<CartDto | null>(null)
   const isLoading = ref(false)
+  const variantByProductId = ref<Record<string, string>>({})
+  const pendingVariantLookups = new Map<string, Promise<string | null>>()
   const api = useApi()
 
   const guestIdCookie = useCookie<string>('shop_guest_id', {
@@ -118,8 +120,68 @@ export const useCartStore = defineStore('cart', () => {
     cart.value = null
   }
 
+  const findCartItem = (product: Pick<ProductSummaryDto, 'id' | 'name' | 'slug' | 'defaultVariantId'>): CartItemDto | null => {
+    const items = cart.value?.items
+    if (!items || items.length === 0) return null
+
+    const knownVariantId = product.defaultVariantId || variantByProductId.value[product.id]
+    if (knownVariantId) {
+      const byVariant = items.find((item) => (item.productVariantId || item.variantId) === knownVariantId)
+      if (byVariant) return byVariant
+    }
+
+    return (
+      items.find((item) => item.productId && item.productId === product.id) ||
+      items.find((item) => item.productSlug && item.productSlug === product.slug) ||
+      items.find((item) => item.productName === product.name) ||
+      null
+    )
+  }
+
+  const resolveProductVariantId = async (
+    product: Pick<ProductSummaryDto, 'id' | 'name' | 'slug' | 'defaultVariantId'>
+  ): Promise<string | null> => {
+    if (product.defaultVariantId) {
+      variantByProductId.value[product.id] = product.defaultVariantId
+      return product.defaultVariantId
+    }
+
+    const cached = variantByProductId.value[product.id]
+    if (cached) return cached
+
+    const existingItem = findCartItem(product)
+    const existingVariantId = existingItem?.productVariantId || existingItem?.variantId
+    if (existingVariantId) {
+      variantByProductId.value[product.id] = existingVariantId
+      return existingVariantId
+    }
+
+    const pending = pendingVariantLookups.get(product.id)
+    if (pending) return pending
+
+    const lookup = (async () => {
+      try {
+        const detail = await api.get<ProductDetailDto>(`/api/v1/storefront/catalog/products/${product.slug}`)
+        const variantId =
+          detail.variants?.find((v) => v.isAvailable)?.id ||
+          detail.variants?.[0]?.id ||
+          null
+        if (variantId) {
+          variantByProductId.value[product.id] = variantId
+        }
+        return variantId
+      } finally {
+        pendingVariantLookups.delete(product.id)
+      }
+    })()
+
+    pendingVariantLookups.set(product.id, lookup)
+    return lookup
+  }
+
   return {
     cart,
+    guestIdCookie,
     isLoading,
     itemsCount,
     subtotal,
@@ -131,6 +193,8 @@ export const useCartStore = defineStore('cart', () => {
     removeItem,
     applyCoupon,
     removeCoupon,
-    clearCart
+    clearCart,
+    findCartItem,
+    resolveProductVariantId
   }
 })

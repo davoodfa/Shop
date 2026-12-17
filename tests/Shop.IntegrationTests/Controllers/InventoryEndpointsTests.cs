@@ -219,4 +219,114 @@ public class InventoryEndpointsTests : IClassFixture<CustomWebApplicationFactory
         avail2.TotalReserved.Should().Be(0);
         avail2.TotalAvailable.Should().Be(10);
     }
+
+    [Fact]
+    public async Task GetStocks_ShouldReturnAllProductsAndVariants_WithCorrectStockStatus()
+    {
+        var adminToken = await GetAdminTokenAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..6].ToLowerInvariant();
+
+        // 1. Single variant product with previous stock (received 20 units)
+        var (prod1Id, var1Id) = await CreateTestProductAndVariantAsync($"{suffix}-1");
+        var receiveReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/inventory/stock/{var1Id}/receive")
+        {
+            Content = JsonContent.Create(new StockReceiveRequestDto(20, "Stock for test"))
+        };
+        receiveReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var receiveResp = await _client.SendAsync(receiveReq);
+        receiveResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 2. Zero stock product (single variant created, 0 stock received)
+        var (prod2Id, var2Id) = await CreateTestProductAndVariantAsync($"{suffix}-zero");
+
+        // 3. Multi-variant product
+        var multiProdReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/products")
+        {
+            Content = JsonContent.Create(new CreateProductRequestDto($"Multi {suffix}", $"multi-{suffix}", 150m))
+        };
+        multiProdReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var multiProdResp = await _client.SendAsync(multiProdReq);
+        var multiProduct = (await multiProdResp.Content.ReadFromJsonAsync<ApiResponse<ProductDetailDto>>())!.Data!;
+
+        var varA = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/products/{multiProduct.Id}/variants")
+        {
+            Content = JsonContent.Create(new CreateVariantRequestDto($"MV-A-{suffix}".ToUpperInvariant(), 150m)),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", adminToken) }
+        });
+        varA.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var varB = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/products/{multiProduct.Id}/variants")
+        {
+            Content = JsonContent.Create(new CreateVariantRequestDto($"MV-B-{suffix}".ToUpperInvariant(), 160m)),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", adminToken) }
+        });
+        varB.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 4. Product without variants
+        var noVarReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/products")
+        {
+            Content = JsonContent.Create(new CreateProductRequestDto($"NoVar {suffix}", $"novar-{suffix}", 50m))
+        };
+        noVarReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var noVarResp = await _client.SendAsync(noVarReq);
+        noVarResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 5. Query /api/v1/admin/inventory/stocks
+        var stocksReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/admin/inventory/stocks?search={suffix}&pageSize=50");
+        stocksReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var stocksResp = await _client.SendAsync(stocksReq);
+        stocksResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var stocksResult = (await stocksResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<AdminStockItemDto>>>())!.Data!;
+        stocksResult.Items.Should().NotBeEmpty();
+
+        // Check Product with stock (20 units)
+        var itemWithStock = stocksResult.Items.FirstOrDefault(i => i.ProductVariantId == var1Id);
+        itemWithStock.Should().NotBeNull();
+        itemWithStock!.QuantityOnHand.Should().Be(20);
+        itemWithStock.QuantityAvailable.Should().Be(20);
+        itemWithStock.StockStatus.Should().Be("InStock");
+
+        // Check Zero stock product
+        var zeroStockItem = stocksResult.Items.FirstOrDefault(i => i.ProductVariantId == var2Id);
+        zeroStockItem.Should().NotBeNull();
+        zeroStockItem!.QuantityOnHand.Should().Be(0);
+        zeroStockItem.StockStatus.Should().Be("OutOfStock");
+
+        // Check Multi-variant product items
+        var multiItems = stocksResult.Items.Where(i => i.ProductId == multiProduct.Id).ToList();
+        multiItems.Should().HaveCount(2);
+
+        // Check Product without variants
+        var noVarItem = stocksResult.Items.FirstOrDefault(i => i.ProductName == $"NoVar {suffix}");
+        noVarItem.Should().NotBeNull();
+        noVarItem!.StockStatus.Should().Be("NoVariant");
+        noVarItem.QuantityOnHand.Should().Be(0);
+
+        // 6. Test Idempotent Sync
+        var syncReq1 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/inventory/sync-stocks");
+        syncReq1.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var syncResp1 = await _client.SendAsync(syncReq1);
+        syncResp1.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var syncReq2 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/inventory/sync-stocks");
+        syncReq2.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var syncResp2 = await _client.SendAsync(syncReq2);
+        syncResp2.StatusCode.Should().Be(HttpStatusCode.OK);
+        var syncCount2 = (await syncResp2.Content.ReadFromJsonAsync<ApiResponse<int>>())!.Data;
+        syncCount2.Should().Be(0, "Second sync should find 0 missing stock items because it is idempotent");
+
+        // 7. Test Adjust Stock with Delta (+5 units to zeroStockItem)
+        var adjustReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/inventory/stocks/{zeroStockItem.Id}/adjust")
+        {
+            Content = JsonContent.Create(new StockAdjustmentRequestDto(QuantityDelta: 5, Reason: "Batch receipt test"))
+        };
+        adjustReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var adjustResp = await _client.SendAsync(adjustReq);
+        adjustResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var adjustedData = (await adjustResp.Content.ReadFromJsonAsync<ApiResponse<StockItemDto>>())!.Data!;
+        adjustedData.QuantityOnHand.Should().Be(5);
+        adjustedData.QuantityAvailable.Should().Be(5);
+    }
 }

@@ -263,6 +263,223 @@ public class StorefrontCmsController : ApiController
 
         return HandleResult(Result.Success(landing));
     }
+
+    // ==========================================
+    // 6. Articles & Magazine (مجله تازه‌چین)
+    // ==========================================
+
+    [HttpGet("articles")]
+    [ProducesResponseType(typeof(ApiResponse<PagedList<StorefrontArticleSummaryDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetArticles(
+        [FromQuery] string lang = "fa",
+        [FromQuery] string? category = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? tag = null,
+        [FromQuery] string sortBy = "newest",
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 12,
+        CancellationToken cancellationToken = default)
+    {
+        var targetLang = string.IsNullOrWhiteSpace(lang) ? "fa" : lang.Trim().ToLowerInvariant();
+        pageNumber = Math.Max(1, pageNumber);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        var now = DateTime.UtcNow;
+        var query = _context.Articles
+            .AsNoTracking()
+            .Where(a => a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published)
+            .Where(a => !a.PublishedAtUtc.HasValue || a.PublishedAtUtc.Value <= now)
+            .Where(a => a.Language == targetLang);
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var cat = category.Trim();
+            query = query.Where(a => a.Category == cat);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            query = query.Where(a => a.Title.ToLower().Contains(s) || a.Summary.ToLower().Contains(s) || a.Content.ToLower().Contains(s));
+        }
+
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            var t = tag.Trim().ToLower();
+            query = query.Where(a => a.Tags != null && a.Tags.ToLower().Contains(t));
+        }
+
+        query = sortBy.ToLowerInvariant() switch
+        {
+            "oldest" => query.OrderBy(a => a.PublishedAtUtc ?? a.CreatedAtUtc),
+            "views" => query.OrderByDescending(a => a.ViewCount),
+            "title" => query.OrderBy(a => a.Title),
+            _ => query.OrderByDescending(a => a.PublishedAtUtc ?? a.CreatedAtUtc)
+        };
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(a => new StorefrontArticleSummaryDto(
+                a.Id,
+                a.Title,
+                a.Slug,
+                a.Summary,
+                a.FeaturedImageUrl,
+                a.ImageAlt,
+                a.Category,
+                a.Tags,
+                a.Author,
+                a.ReadingTimeMinutes,
+                a.PublishedAtUtc ?? a.CreatedAtUtc,
+                a.ViewCount,
+                a.Language))
+            .ToListAsync(cancellationToken);
+
+        if (totalCount == 0 && targetLang != "fa")
+        {
+            var fallbackQuery = _context.Articles
+                .AsNoTracking()
+                .Where(a => a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published)
+                .Where(a => !a.PublishedAtUtc.HasValue || a.PublishedAtUtc.Value <= now)
+                .Where(a => a.Language == "fa");
+
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                var cat = category.Trim();
+                fallbackQuery = fallbackQuery.Where(a => a.Category == cat);
+            }
+
+            totalCount = await fallbackQuery.CountAsync(cancellationToken);
+            items = await fallbackQuery
+                .OrderByDescending(a => a.PublishedAtUtc ?? a.CreatedAtUtc)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .Select(a => new StorefrontArticleSummaryDto(
+                    a.Id,
+                    a.Title,
+                    a.Slug,
+                    a.Summary,
+                    a.FeaturedImageUrl,
+                    a.ImageAlt,
+                    a.Category,
+                    a.Tags,
+                    a.Author,
+                    a.ReadingTimeMinutes,
+                    a.PublishedAtUtc ?? a.CreatedAtUtc,
+                    a.ViewCount,
+                    a.Language))
+                .ToListAsync(cancellationToken);
+        }
+
+        var pagedList = new PagedList<StorefrontArticleSummaryDto>(items, totalCount, pageNumber, pageSize);
+        return HandleResult(Result.Success(pagedList));
+    }
+
+    [HttpGet("articles/categories")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<StorefrontArticleCategoryDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetArticleCategories(
+        [FromQuery] string lang = "fa",
+        CancellationToken cancellationToken = default)
+    {
+        var targetLang = string.IsNullOrWhiteSpace(lang) ? "fa" : lang.Trim().ToLowerInvariant();
+        var now = DateTime.UtcNow;
+
+        var rawCategories = await _context.Articles
+            .AsNoTracking()
+            .Where(a => a.Language == targetLang && a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published)
+            .Where(a => !a.PublishedAtUtc.HasValue || a.PublishedAtUtc.Value <= now)
+            .GroupBy(a => a.Category)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderByDescending(c => c.Count)
+            .ToListAsync(cancellationToken);
+
+        var categories = rawCategories
+            .Select(c => new StorefrontArticleCategoryDto(c.Name, c.Count))
+            .ToList();
+
+        return HandleResult(Result.Success<IReadOnlyList<StorefrontArticleCategoryDto>>(categories));
+    }
+
+    [HttpGet("articles/{slug}")]
+    [ProducesResponseType(typeof(ApiResponse<StorefrontArticleDetailDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> GetArticleBySlug(
+        string slug,
+        [FromQuery] string lang = "fa",
+        CancellationToken cancellationToken = default)
+    {
+        var targetSlug = slug.Trim().ToLowerInvariant();
+        var targetLang = string.IsNullOrWhiteSpace(lang) ? "fa" : lang.Trim().ToLowerInvariant();
+        var now = DateTime.UtcNow;
+
+        var article = await _context.Articles
+            .Where(a => a.Slug == targetSlug && a.Language == targetLang && a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published)
+            .Where(a => !a.PublishedAtUtc.HasValue || a.PublishedAtUtc.Value <= now)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (article == null && targetLang != "fa")
+        {
+            article = await _context.Articles
+                .Where(a => a.Slug == targetSlug && a.Language == "fa" && a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published)
+                .Where(a => !a.PublishedAtUtc.HasValue || a.PublishedAtUtc.Value <= now)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (article == null)
+        {
+            return HandleResult(Result.Failure(Error.NotFound("Article.NotFound", $"مقاله با شناسه «{slug}» یافت نشد یا هنوز منتشر نشده است.")));
+        }
+
+        article.IncrementViewCount();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var relatedArticles = await _context.Articles
+            .AsNoTracking()
+            .Where(a => a.Id != article.Id && a.Language == article.Language && a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published)
+            .Where(a => !a.PublishedAtUtc.HasValue || a.PublishedAtUtc.Value <= now)
+            .OrderByDescending(a => a.Category == article.Category ? 1 : 0)
+            .ThenByDescending(a => a.PublishedAtUtc ?? a.CreatedAtUtc)
+            .Take(4)
+            .Select(a => new StorefrontArticleSummaryDto(
+                a.Id,
+                a.Title,
+                a.Slug,
+                a.Summary,
+                a.FeaturedImageUrl,
+                a.ImageAlt,
+                a.Category,
+                a.Tags,
+                a.Author,
+                a.ReadingTimeMinutes,
+                a.PublishedAtUtc ?? a.CreatedAtUtc,
+                a.ViewCount,
+                a.Language))
+            .ToListAsync(cancellationToken);
+
+        var dto = new StorefrontArticleDetailDto(
+            article.Id,
+            article.Title,
+            article.Slug,
+            article.Summary,
+            article.Content,
+            article.FeaturedImageUrl,
+            article.ImageAlt,
+            article.Category,
+            article.Tags,
+            article.Author,
+            article.ReadingTimeMinutes,
+            article.PublishedAtUtc ?? article.CreatedAtUtc,
+            article.MetaTitle,
+            article.MetaDescription,
+            article.CanonicalUrl,
+            article.Language,
+            article.ViewCount,
+            relatedArticles);
+
+        return HandleResult(Result.Success(dto));
+    }
 }
 
 // DTOs for Storefront CMS
@@ -328,3 +545,42 @@ public record StorefrontLandingPageDto(
     string? MetaDescription,
     string? CanonicalUrl,
     bool RobotsNoIndex);
+
+public record StorefrontArticleSummaryDto(
+    Guid Id,
+    string Title,
+    string Slug,
+    string Summary,
+    string? FeaturedImageUrl,
+    string? ImageAlt,
+    string Category,
+    string? Tags,
+    string Author,
+    int ReadingTimeMinutes,
+    DateTime PublishedAtUtc,
+    int ViewCount,
+    string Language);
+
+public record StorefrontArticleDetailDto(
+    Guid Id,
+    string Title,
+    string Slug,
+    string Summary,
+    string Content,
+    string? FeaturedImageUrl,
+    string? ImageAlt,
+    string Category,
+    string? Tags,
+    string Author,
+    int ReadingTimeMinutes,
+    DateTime PublishedAtUtc,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? CanonicalUrl,
+    string Language,
+    int ViewCount,
+    IReadOnlyList<StorefrontArticleSummaryDto> RelatedArticles);
+
+public record StorefrontArticleCategoryDto(
+    string Name,
+    int Count);

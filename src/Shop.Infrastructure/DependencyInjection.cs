@@ -4,8 +4,10 @@ using Hangfire.SqlServer;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Shop.Application.Common;
 using Shop.Application.Modules.Cart;
@@ -21,6 +23,7 @@ using Shop.Application.Modules.Shipping;
 using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
 using Shop.Infrastructure.Services;
+using Shop.Infrastructure.Services.Inventory;
 using Shop.Infrastructure.Services.Payments;
 
 namespace Shop.Infrastructure;
@@ -51,6 +54,8 @@ public static class DependencyInjection
                     sqlOptions.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null);
                 });
             }
+
+            options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning));
         });
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ShopDbContext>());
@@ -136,14 +141,25 @@ public static class DependencyInjection
         services.AddScoped<ICheckoutService, CheckoutService>();
 
         // 9. Payment System
+        services.AddHttpClient<ZibalPaymentProvider>();
         services.AddScoped<IPaymentProvider, FakePaymentProvider>();
         services.AddScoped<IPaymentProvider, ZarinPalPaymentProvider>();
+        services.AddScoped<IPaymentProvider, ZibalPaymentProvider>();
         services.AddScoped<IPaymentProviderFactory, PaymentProviderFactory>();
         services.AddScoped<IPaymentService, PaymentService>();
 
         // 10. Notifications & Messaging
-        services.AddSingleton<Shop.Application.Modules.Notifications.ISmsProvider, Shop.Infrastructure.Services.Notifications.MockSmsProvider>();
+        services.AddHttpClient<Shop.Infrastructure.Services.Notifications.SmsIrProvider>();
+        services.AddSingleton<Shop.Infrastructure.Services.Notifications.MockSmsProvider>();
+        services.AddSingleton<Shop.Application.Modules.Notifications.ISmsProvider>(sp => sp.GetRequiredService<Shop.Infrastructure.Services.Notifications.MockSmsProvider>());
+        services.AddScoped<Shop.Application.Modules.Notifications.ISmsProvider, Shop.Infrastructure.Services.Notifications.SmsIrProvider>();
+        services.AddScoped<Shop.Application.Modules.Notifications.ISmsProviderFactory, Shop.Infrastructure.Services.Notifications.SmsProviderFactory>();
+        services.AddScoped<Shop.Application.Modules.Notifications.ISmsConfigurationService, Shop.Infrastructure.Services.Notifications.SmsConfigurationService>();
         services.AddSingleton<Shop.Application.Modules.Notifications.IEmailSenderService, Shop.Infrastructure.Services.Notifications.MockEmailSenderService>();
+        services.AddSingleton<Shop.Infrastructure.Services.Notifications.NotificationBackgroundDispatcher>();
+        services.AddSingleton<Shop.Infrastructure.Services.Notifications.INotificationBackgroundDispatcher>(sp => sp.GetRequiredService<Shop.Infrastructure.Services.Notifications.NotificationBackgroundDispatcher>());
+        services.AddHostedService<Shop.Infrastructure.Services.Notifications.NotificationBackgroundWorker>();
+        services.AddScoped<Shop.Infrastructure.Services.Notifications.INotificationJob, Shop.Infrastructure.Services.Notifications.NotificationJob>();
         services.AddScoped<Shop.Application.Modules.Notifications.INotificationService, Shop.Infrastructure.Services.Notifications.NotificationService>();
 
         // 11. Reporting & Background Job Processing
@@ -152,7 +168,11 @@ public static class DependencyInjection
         services.AddSingleton<Shop.Application.Modules.Reports.IReportExportQueue>(sp => sp.GetRequiredService<Shop.Infrastructure.Services.Reporting.InMemoryReportExportQueue>());
         services.AddHostedService<Shop.Infrastructure.Services.Reporting.ReportExportBackgroundService>();
 
-        // 12. Bootstrap & Store Setup Services
+        // 12. Inventory Background Services
+        services.Configure<ExpiredReservationReleaseOptions>(configuration.GetSection(ExpiredReservationReleaseOptions.SectionName));
+        services.AddHostedService<ExpiredReservationReleaseService>();
+
+        // 13. Bootstrap & Store Setup Services
         services.AddScoped<Shop.Application.Modules.Bootstrap.IDemoDataManagementService, Shop.Infrastructure.Services.DemoDataManagementService>();
         services.AddScoped<Shop.Application.Modules.Bootstrap.IStoreSetupService, Shop.Infrastructure.Services.StoreSetupService>();
 

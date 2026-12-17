@@ -1,9 +1,10 @@
 <script setup lang="ts">
 const { setPageSeo } = useSeo()
+const { settings } = useStoreSettings()
 
 setPageSeo({
   title: 'تماس با ما',
-  description: 'راه‌های ارتباطی، تلفن پشتیبانی و آدرس پستی فروشگاه آنلاین',
+  description: `راه‌های ارتباطی، تلفن پشتیبانی و آدرس پستی ${settings.value.storeName}`,
   canonicalPath: '/contact',
   breadcrumbs: [
     { name: 'تماس با ما', path: '/contact' }
@@ -53,7 +54,7 @@ const handleSubmit = () => {
             </div>
             <div>
               <h4 class="text-xs font-bold text-slate-800">نشانی دفتر مرکزی:</h4>
-              <p class="text-xs text-slate-500 mt-1 leading-relaxed">تهران، خیابان ولیعصر، تقاطع میرداماد، برج فناوری، طبقه ۴</p>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">{{ settings.address || 'تهران، خیابان ولیعصر، تقاطع میرداماد، برج فناوری، طبقه ۴' }}</p>
             </div>
           </div>
 
@@ -65,7 +66,7 @@ const handleSubmit = () => {
             </div>
             <div>
               <h4 class="text-xs font-bold text-slate-800">شماره تماس ثابت:</h4>
-              <p class="text-xs text-slate-500 mt-1 force-ltr font-mono">021-88889999</p>
+              <p class="text-xs text-slate-500 mt-1 force-ltr font-mono">{{ settings.contactPhone || '021-88889999' }}</p>
             </div>
           </div>
 
@@ -77,7 +78,7 @@ const handleSubmit = () => {
             </div>
             <div>
               <h4 class="text-xs font-bold text-slate-800">پست الکترونیک:</h4>
-              <p class="text-xs text-slate-500 mt-1 force-ltr font-mono">support@shop.local</p>
+              <p class="text-xs text-slate-500 mt-1 force-ltr font-mono">{{ settings.contactEmail || 'support@shop.local' }}</p>
             </div>
           </div>
         </div>

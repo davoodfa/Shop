@@ -2,8 +2,10 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, notify } from '@/services/api'
+import { useStoreSettingsStore } from '@/stores/storeSettings'
 
 const router = useRouter()
+const storeSettingsStore = useStoreSettingsStore()
 
 interface DemoStatus {
   status: number
@@ -64,9 +66,9 @@ const reinstalling = ref(false)
 const loadStatus = async () => {
   loading.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; data: DemoStatus }>('api/v1/admin/demo-data/status')
-    if (res.isSuccess) {
-      status.value = res.data
+    const data = await api.get<DemoStatus>('api/v1/admin/demo-data/status')
+    if (data) {
+      status.value = data
     }
   } catch (err: any) {
     notify(err.message || 'خطا در بارگذاری وضعیت اطلاعات نمونه', 'error')
@@ -78,9 +80,9 @@ const loadStatus = async () => {
 const openPreview = async () => {
   loading.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; data: DemoPreview }>('api/v1/admin/demo-data/preview')
-    if (res.isSuccess) {
-      preview.value = res.data
+    const data = await api.get<DemoPreview>('api/v1/admin/demo-data/preview')
+    if (data) {
+      preview.value = data
       showPreviewDialog.value = true
     }
   } catch (err: any) {
@@ -98,16 +100,13 @@ const executePurge = async () => {
 
   purging.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; message: string }>('api/v1/admin/demo-data/purge', {
-      method: 'POST',
-      body: { confirmationText: purgeConfirmationText.value.trim() }
+    await api.post('api/v1/admin/demo-data/purge', {
+      confirmationText: purgeConfirmationText.value.trim()
     })
-    if (res.isSuccess) {
-      notify(res.message || 'پاک‌سازی اطلاعات نمونه با موفقیت انجام شد.', 'success')
-      showPurgeDialog.value = false
-      purgeConfirmationText.value = ''
-      await loadStatus()
-    }
+    notify('پاک‌سازی اطلاعات نمونه با موفقیت انجام شد.', 'success')
+    showPurgeDialog.value = false
+    purgeConfirmationText.value = ''
+    await loadStatus()
   } catch (err: any) {
     notify(err.message || 'خطا در عملیات پاک‌سازی', 'error')
   } finally {
@@ -120,13 +119,9 @@ const reinstallDemo = async () => {
 
   reinstalling.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; message: string }>('api/v1/admin/demo-data/reinstall', {
-      method: 'POST'
-    })
-    if (res.isSuccess) {
-      notify(res.message || 'اطلاعات نمونه با موفقیت مجدداً نصب گردید.', 'success')
-      await loadStatus()
-    }
+    await api.post('api/v1/admin/demo-data/reinstall')
+    notify('اطلاعات نمونه با موفقیت مجدداً نصب گردید.', 'success')
+    await loadStatus()
   } catch (err: any) {
     notify(err.message || 'خطا در نصب مجدد اطلاعات نمونه', 'error')
   } finally {
@@ -196,11 +191,11 @@ onMounted(() => {
       <div class="pa-4 bg-slate-100 border-b d-flex align-center justify-space-between">
         <div class="d-flex align-center gap-3">
           <v-avatar
-            :color="status?.status === 1 ? 'info' : (status?.status === 2 ? 'warning' : 'success')"
+            :color="status?.status === 1 ? 'info' : (status?.status === 2 ? 'warning' : (status?.status === 3 ? 'success' : 'grey'))"
             size="40"
           >
             <v-icon
-              :icon="status?.status === 1 ? 'mdi-database' : (status?.status === 2 ? 'mdi-database-remove' : 'mdi-check-decagram')"
+              :icon="status?.status === 1 ? 'mdi-database' : (status?.status === 2 ? 'mdi-database-remove' : (status?.status === 3 ? 'mdi-check-decagram' : 'mdi-store-cog-outline'))"
               color="white"
             ></v-icon>
           </v-avatar>
@@ -216,11 +211,11 @@ onMounted(() => {
 
         <div class="d-flex align-center gap-2">
           <v-chip
-            :color="status?.status === 1 ? 'info' : (status?.status === 2 ? 'warning' : 'success')"
+            :color="status?.status === 1 ? 'info' : (status?.status === 2 ? 'warning' : (status?.status === 3 ? 'success' : 'grey'))"
             size="small"
             class="font-weight-bold"
           >
-            {{ status?.status === 1 ? 'دمو فعال' : (status?.status === 2 ? 'دمو پاک‌سازی شده' : 'فروشگاه واقعی') }}
+            {{ status?.status === 1 ? 'دمو فعال' : (status?.status === 2 ? 'دمو پاک‌سازی شده' : (status?.status === 3 ? 'فروشگاه واقعی' : 'راه‌اندازی نشده')) }}
           </v-chip>
         </div>
       </div>
@@ -416,7 +411,17 @@ onMounted(() => {
                 <td>-</td>
               </tr>
               <tr>
-                <td>فایل‌های رسانه فیزیکی (SVG)</td>
+                <td>انبارهای دمو</td>
+                <td class="text-error font-weight-bold">{{ preview?.warehousesToDelete }}</td>
+                <td>-</td>
+              </tr>
+              <tr>
+                <td>روش‌های ارسال دمو</td>
+                <td class="text-error font-weight-bold">{{ preview?.shippingMethodsToDelete }}</td>
+                <td>-</td>
+              </tr>
+              <tr>
+                <td>فایل‌های رسانه فیزیکی (SVG/WebP)</td>
                 <td class="text-error font-weight-bold">{{ preview?.physicalFilesToDelete }}</td>
                 <td class="text-success font-weight-bold">{{ preview?.physicalFilesPreserved }} (فایل‌های مشترک حفظ می‌شوند)</td>
               </tr>
@@ -446,7 +451,7 @@ onMounted(() => {
           </v-avatar>
           <div>
             <div class="text-h6 font-weight-bold">تأیید نهایی و برگشت‌ناپذیر پاک‌سازی</div>
-            <div class="text-caption text-red-lighten-4">عملیات حذف امن اطلاعات نمونه سوپرمارکت تازهچین</div>
+            <div class="text-caption text-red-lighten-4">عملیات حذف امن اطلاعات نمونه {{ storeSettingsStore.storeName }}</div>
           </div>
         </div>
 

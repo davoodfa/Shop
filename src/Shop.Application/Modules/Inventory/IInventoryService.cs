@@ -12,6 +12,8 @@ public interface IInventoryService
     Task<Result> DeleteWarehouseAsync(Guid id, CancellationToken cancellationToken = default);
 
     // Stock Management
+    Task<Result<PagedList<AdminStockItemDto>>> GetStocksAsync(AdminStockQueryFilter filter, CancellationToken cancellationToken = default);
+    Task<Result<int>> EnsureAllVariantsHaveStockItemAsync(Guid? warehouseId = null, CancellationToken cancellationToken = default);
     Task<Result<StockSummaryDto>> GetStockSummaryAsync(Guid productVariantId, CancellationToken cancellationToken = default);
     Task<Result<StockItemDto>> GetStockItemAsync(Guid productVariantId, Guid warehouseId, CancellationToken cancellationToken = default);
     Task<Result<StockItemDto>> ReceiveStockAsync(Guid productVariantId, Guid? warehouseId, StockReceiveRequestDto request, CancellationToken cancellationToken = default);

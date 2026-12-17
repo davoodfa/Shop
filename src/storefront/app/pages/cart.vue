@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const cartStore = useCartStore()
 const { setPageSeo } = useSeo()
+const { currencyUnit } = useStoreSettings()
 const config = useRuntimeConfig()
 
 setPageSeo({
@@ -18,7 +19,18 @@ onMounted(async () => {
   await cartStore.fetchCart()
 })
 
-const formatPrice = (val: number) => new Intl.NumberFormat('fa-IR').format(val)
+const formatPrice = (val?: number) => {
+  if (val === undefined || val === null || isNaN(val)) return '۰'
+  return new Intl.NumberFormat('fa-IR').format(val)
+}
+
+const getItemUnitPrice = (item: any) => item.finalUnitPrice ?? item.unitPrice ?? item.salePrice ?? item.basePrice ?? 0
+const getItemTotalPrice = (item: any) => item.lineTotal ?? item.totalPrice ?? (getItemUnitPrice(item) * (item.quantity || 1))
+const getItemImageUrl = (item: any) => item.mainImageUrl || item.productImageUrl || ''
+const getItemStockStatus = (item: any) => ({
+  isInStock: item.isInStock ?? true,
+  availableStock: item.availableStock ?? 0
+})
 
 const handleApplyCoupon = async () => {
   if (!couponInput.value.trim()) return
@@ -49,7 +61,7 @@ const handleRemoveCoupon = async () => {
 
 <template>
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-    <h1 class="text-2xl font-black text-slate-800">سبد خرید شما</h1>
+    <h1 class="text-2xl font-bold text-slate-800">سبد خرید شما</h1>
 
     <div v-if="cartStore.isLoading && !cartStore.cart" class="py-16">
       <LoadingSpinner />
@@ -60,7 +72,7 @@ const handleRemoveCoupon = async () => {
       v-else-if="!cartStore.cart || cartStore.cart.items.length === 0"
       class="text-center py-20 bg-white rounded-3xl border border-slate-100 shadow-sm p-8 max-w-lg mx-auto"
     >
-      <div class="w-20 h-20 bg-blue-50 text-blue-600 rounded-3xl flex items-center justify-center mx-auto mb-4">
+      <div class="w-20 h-20 bg-primary-50 text-primary-600 rounded-3xl flex items-center justify-center mx-auto mb-4">
         <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
@@ -69,7 +81,7 @@ const handleRemoveCoupon = async () => {
       <p class="text-xs text-slate-500 mb-6">می‌توانید برای مشاهده محصولات به صفحه اصلی یا آرشیو کالاها مراجعه کنید.</p>
       <NuxtLink
         to="/products"
-        class="inline-block py-3 px-8 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-blue-500/20 transition"
+        class="inline-block py-3 px-8 bg-primary-600 hover:bg-primary-500 text-white font-bold text-sm rounded-2xl shadow-lg shadow-primary-600/20 transition"
       >
         مشاهده محصولات فروشگاه
       </NuxtLink>
@@ -88,20 +100,30 @@ const handleRemoveCoupon = async () => {
           <div class="flex items-center gap-4 w-full sm:w-auto">
             <div class="w-20 h-20 rounded-2xl bg-slate-50 border border-slate-100 p-2 flex-shrink-0 flex items-center justify-center">
               <img
-                :src="item.productImageUrl?.startsWith('http') ? item.productImageUrl : (item.productImageUrl ? `${config.public.apiBaseUrl}${item.productImageUrl}` : '/images/placeholder.svg')"
+                :src="getItemImageUrl(item)?.startsWith('http') ? getItemImageUrl(item).replace(/\.svg$/, '.webp') : (getItemImageUrl(item) ? `${config.public.apiBaseUrl}${getItemImageUrl(item).replace(/\.svg$/, '.webp')}` : '/images/placeholder.svg')"
                 :alt="item.productName"
                 class="w-full h-full object-contain"
               />
             </div>
             <div>
-              <NuxtLink :to="`/p/${item.productSlug}`" class="text-sm font-bold text-slate-800 hover:text-blue-600 transition">
+              <NuxtLink :to="item.productSlug ? `/p/${item.productSlug}` : '/products'" class="text-sm font-bold text-slate-800 hover:text-blue-600 transition">
                 {{ item.productName }}
               </NuxtLink>
               <div class="text-xs text-slate-400 mt-1 font-mono">
                 SKU: {{ item.sku }}
               </div>
               <div class="text-xs text-slate-500 mt-1">
-                قیمت واحد: {{ formatPrice(item.unitPrice) }} تومان
+                قیمت واحد: {{ formatPrice(getItemUnitPrice(item)) }} {{ currencyUnit }}
+              </div>
+              <!-- Stock Status -->
+              <div class="mt-1.5 flex items-center gap-2">
+                <span 
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                  :class="getItemStockStatus(item).isInStock ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full" :class="getItemStockStatus(item).isInStock ? 'bg-emerald-500' : 'bg-red-500'"></span>
+                  {{ getItemStockStatus(item).isInStock ? `موجود (${getItemStockStatus(item).availableStock} عدد)` : 'ناموجود' }}
+                </span>
               </div>
             </div>
           </div>
@@ -121,9 +143,13 @@ const handleRemoveCoupon = async () => {
                 {{ item.quantity }}
               </span>
               <button
-                @click="cartStore.updateQuantity(item.id, item.quantity + 1)"
-                class="px-3 py-1.5 text-slate-600 hover:bg-slate-100 transition text-sm"
+                @click="getItemStockStatus(item).isInStock && getItemStockStatus(item).availableStock > item.quantity ? cartStore.updateQuantity(item.id, item.quantity + 1) : null"
+                :disabled="!getItemStockStatus(item).isInStock || getItemStockStatus(item).availableStock <= item.quantity"
+                :class="getItemStockStatus(item).isInStock && getItemStockStatus(item).availableStock > item.quantity 
+                  ? 'px-3 py-1.5 text-slate-600 hover:bg-slate-100 transition text-sm' 
+                  : 'px-3 py-1.5 text-slate-300 cursor-not-allowed text-sm'"
                 aria-label="افزایش"
+                title="موجودی کافی برای افزایش تعداد وجود ندارد"
               >
                 +
               </button>
@@ -131,8 +157,8 @@ const handleRemoveCoupon = async () => {
 
             <!-- Total Price -->
             <div class="text-left min-w-[6rem]">
-              <span class="text-sm font-black text-slate-900 block">{{ formatPrice(item.totalPrice) }}</span>
-              <span class="text-[10px] text-slate-400">تومان</span>
+              <span class="text-sm font-black text-slate-900 block">{{ formatPrice(getItemTotalPrice(item)) }}</span>
+              <span class="text-[10px] text-slate-400">{{ currencyUnit }}</span>
             </div>
 
             <!-- Remove Button -->
@@ -186,12 +212,12 @@ const handleRemoveCoupon = async () => {
           <div class="space-y-3 text-xs text-slate-600">
             <div class="flex justify-between">
               <span>جمع اقلام:</span>
-              <span class="font-bold text-slate-800">{{ formatPrice(cartStore.cart.subtotal) }} تومان</span>
+              <span class="font-bold text-slate-800">{{ formatPrice(cartStore.cart.subtotal) }} {{ currencyUnit }}</span>
             </div>
 
             <div v-if="cartStore.cart.discountAmount > 0" class="flex justify-between text-red-600">
               <span>تخفیف کالاها:</span>
-              <span class="font-bold">- {{ formatPrice(cartStore.cart.discountAmount) }} تومان</span>
+              <span class="font-bold">- {{ formatPrice(cartStore.cart.discountAmount) }} {{ currencyUnit }}</span>
             </div>
 
             <div class="flex justify-between text-slate-500">
@@ -202,17 +228,17 @@ const handleRemoveCoupon = async () => {
             <div class="pt-3 border-t border-slate-100 flex justify-between items-baseline text-sm">
               <span class="font-extrabold text-slate-800">مبلغ قابل پرداخت:</span>
               <div class="text-left">
-                <span class="text-xl font-black text-blue-600">{{ formatPrice(cartStore.cart.finalTotal) }}</span>
-                <span class="text-xs text-slate-500 mr-1">تومان</span>
+                <span class="text-xl font-black text-slate-900 font-price">{{ formatPrice(cartStore.cart.finalTotal) }}</span>
+                <span class="text-xs text-slate-500 mr-1">{{ currencyUnit }}</span>
               </div>
             </div>
           </div>
 
           <NuxtLink
             to="/checkout"
-            class="block w-full py-3.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-center text-sm rounded-2xl shadow-lg shadow-blue-500/20 transition"
+            class="block w-full py-3.5 px-6 bg-primary-600 hover:bg-primary-500 text-white font-black text-center text-sm rounded-2xl shadow-lg shadow-primary-600/20 transition"
           >
-            ادامه فرآیند خرید
+            ادامه فرآیند خرید سوپرمارکتی
           </NuxtLink>
         </div>
       </div>

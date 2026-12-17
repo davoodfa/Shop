@@ -104,6 +104,113 @@ public class CatalogEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Category_Image_Upload_And_Management_ShouldSucceed()
+    {
+        var adminToken = await GetAdminTokenAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+
+        // 1. Create Category with initial ImageUrl
+        var createRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/categories")
+        {
+            Content = JsonContent.Create(new CreateCategoryRequestDto(
+                Name: $"Dairy {suffix}",
+                Slug: $"dairy-{suffix}",
+                Description: "Fresh dairy products",
+                ImageUrl: "/uploads/categories/dairy-and-eggs.webp",
+                DisplayOrder: 1))
+        };
+        createRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var createResp = await _client.SendAsync(createRequest);
+        createResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var createResult = await createResp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+        createResult!.IsSuccess.Should().BeTrue();
+        var categoryId = createResult.Data!.Id;
+        createResult.Data.ImageUrl.Should().Be("/uploads/categories/dairy-and-eggs.webp");
+
+        // 2. Standalone image upload via /api/v1/admin/categories/upload-image
+        byte[] pngBytes = new byte[] {
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
+            0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54,
+            0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4,
+            0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44,
+            0xAE, 0x42, 0x60, 0x82
+        };
+
+        using (var uploadContent = new MultipartFormDataContent())
+        {
+            var fileContent = new ByteArrayContent(pngBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            uploadContent.Add(fileContent, "file", "category-icon.png");
+
+            var uploadReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/categories/upload-image")
+            {
+                Content = uploadContent
+            };
+            uploadReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var uploadResp = await _client.SendAsync(uploadReq);
+            uploadResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var uploadResult = await uploadResp.Content.ReadFromJsonAsync<ApiResponse<CategoryUploadedImageDto>>();
+            uploadResult!.IsSuccess.Should().BeTrue();
+            uploadResult.Data!.ImageUrl.Should().StartWith("/uploads/categories/");
+        }
+
+        // 3. Upload image directly to category via /api/v1/admin/categories/{id}/image
+        using (var directContent = new MultipartFormDataContent())
+        {
+            var fileContent = new ByteArrayContent(pngBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            directContent.Add(fileContent, "file", "direct-category.png");
+
+            var directReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/categories/{categoryId}/image")
+            {
+                Content = directContent
+            };
+            directReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var directResp = await _client.SendAsync(directReq);
+            directResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var directResult = await directResp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+            directResult!.IsSuccess.Should().BeTrue();
+            directResult.Data!.ImageUrl.Should().StartWith("/uploads/categories/");
+        }
+
+        // 4. Delete category image via DELETE /api/v1/admin/categories/{id}/image
+        var deleteImgReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/admin/categories/{categoryId}/image");
+        deleteImgReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var deleteImgResp = await _client.SendAsync(deleteImgReq);
+        deleteImgResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var deleteImgResult = await deleteImgResp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+        deleteImgResult!.IsSuccess.Should().BeTrue();
+        deleteImgResult.Data!.ImageUrl.Should().BeNull();
+
+        // 5. Update category with new ImageUrl via PUT
+        var updateReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/categories/{categoryId}")
+        {
+            Content = JsonContent.Create(new UpdateCategoryRequestDto(
+                Name: $"Dairy Updated {suffix}",
+                Slug: $"dairy-updated-{suffix}",
+                Description: "Updated dairy",
+                ImageUrl: "/uploads/categories/updated.webp",
+                ParentCategoryId: null,
+                DisplayOrder: 3,
+                IsActive: true))
+        };
+        updateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var updateResp = await _client.SendAsync(updateReq);
+        updateResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updateResult = await updateResp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+        updateResult!.IsSuccess.Should().BeTrue();
+        updateResult.Data!.ImageUrl.Should().Be("/uploads/categories/updated.webp");
+
+        // Cleanup
+        var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/admin/categories/{categoryId}");
+        deleteReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        await _client.SendAsync(deleteReq);
+    }
+
+    [Fact]
     public async Task Brand_Crud_Lifecycle_ShouldSucceed()
     {
         var adminToken = await GetAdminTokenAsync();
@@ -224,13 +331,31 @@ public class CatalogEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var v2Resp = await _client.SendAsync(v2Req);
         v2Resp.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 6. Sync Specifications
+        // 6. Create Attributes & Sync Specifications
+        var attr1Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/attributes")
+        {
+            Content = JsonContent.Create(new CreateAttributeRequestDto($"res-{suffix}", "Resolution", "Display", Shop.Domain.Modules.Catalog.AttributeUsageType.Specification, 0, new List<string> { "454x454 OLED" }))
+        };
+        attr1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var attr1Resp = await _client.SendAsync(attr1Req);
+        attr1Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var attr1 = (await attr1Resp.Content.ReadFromJsonAsync<ApiResponse<ProductAttributeDto>>())!.Data!;
+
+        var attr2Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/attributes")
+        {
+            Content = JsonContent.Create(new CreateAttributeRequestDto($"cap-{suffix}", "Capacity", "Battery", Shop.Domain.Modules.Catalog.AttributeUsageType.Specification, 1, new List<string> { "450mAh" }))
+        };
+        attr2Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var attr2Resp = await _client.SendAsync(attr2Req);
+        attr2Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var attr2 = (await attr2Resp.Content.ReadFromJsonAsync<ApiResponse<ProductAttributeDto>>())!.Data!;
+
         var specReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/products/{product.Id}/specifications")
         {
             Content = JsonContent.Create(new List<SpecificationItemDto>
             {
-                new("Display", "Resolution", "454x454 OLED", 0),
-                new("Battery", "Capacity", "450mAh", 1)
+                new(attr1.Id, attr1.Values[0].Id, 0),
+                new(attr2.Id, attr2.Values[0].Id, 1)
             })
         };
         specReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
@@ -387,5 +512,117 @@ public class CatalogEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         priceDescResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var priceDescResult = (await priceDescResp.Content.ReadFromJsonAsync<ApiResponse<PagedList<ProductSummaryDto>>>())!.Data!;
         priceDescResult.Items.Should().BeInDescendingOrder(p => p.BasePrice);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithExistingAndSoftDeletedCategories_ShouldSucceed()
+    {
+        var adminToken = await GetAdminTokenAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+
+        // Create two categories
+        var cat1Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/categories")
+        {
+            Content = JsonContent.Create(new CreateCategoryRequestDto($"Cat A {suffix}", $"cat-a-{suffix}"))
+        };
+        cat1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var cat1 = (await (await _client.SendAsync(cat1Req)).Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>())!.Data!;
+
+        var cat2Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/categories")
+        {
+            Content = JsonContent.Create(new CreateCategoryRequestDto($"Cat B {suffix}", $"cat-b-{suffix}"))
+        };
+        cat2Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var cat2 = (await (await _client.SendAsync(cat2Req)).Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>())!.Data!;
+
+        // Create product with cat1
+        var createReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/products")
+        {
+            Content = JsonContent.Create(new CreateProductRequestDto(
+                Name: $"Test Product {suffix}",
+                Slug: $"test-product-{suffix}",
+                BasePrice: 100000m,
+                ShortDescription: "Short",
+                FullDescription: "Full",
+                BrandId: null,
+                IsFeatured: false,
+                CategoryIds: new List<Guid> { cat1.Id },
+                PrimaryCategoryId: cat1.Id))
+        };
+        createReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var createResp = await _client.SendAsync(createReq);
+        createResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var product = (await createResp.Content.ReadFromJsonAsync<ApiResponse<ProductDetailDto>>())!.Data!;
+
+        // 1. Update keeping cat1 and adding cat2 (previously threw EF tracking conflict)
+        var update1Req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/products/{product.Id}")
+        {
+            Content = JsonContent.Create(new UpdateProductRequestDto(
+                Name: $"Test Product Updated {suffix}",
+                Slug: $"test-product-{suffix}",
+                BasePrice: 120000m,
+                ShortDescription: "Short 2",
+                FullDescription: "Full 2",
+                BrandId: null,
+                IsFeatured: true,
+                MetaTitle: null,
+                MetaDescription: null,
+                MetaKeywords: null,
+                CategoryIds: new List<Guid> { cat1.Id, cat2.Id },
+                PrimaryCategoryId: cat2.Id))
+        };
+        update1Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var update1Resp = await _client.SendAsync(update1Req);
+        update1Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated1 = (await update1Resp.Content.ReadFromJsonAsync<ApiResponse<ProductDetailDto>>())!.Data!;
+        updated1.Categories.Should().HaveCount(2);
+        updated1.Categories.Should().ContainSingle(c => c.CategoryId == cat2.Id && c.IsPrimary);
+
+        // 2. Update removing cat1 (soft-deletes ProductCategory)
+        var update2Req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/products/{product.Id}")
+        {
+            Content = JsonContent.Create(new UpdateProductRequestDto(
+                Name: $"Test Product Updated {suffix}",
+                Slug: $"test-product-{suffix}",
+                BasePrice: 120000m,
+                ShortDescription: "Short 2",
+                FullDescription: "Full 2",
+                BrandId: null,
+                IsFeatured: true,
+                MetaTitle: null,
+                MetaDescription: null,
+                MetaKeywords: null,
+                CategoryIds: new List<Guid> { cat2.Id },
+                PrimaryCategoryId: cat2.Id))
+        };
+        update2Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var update2Resp = await _client.SendAsync(update2Req);
+        update2Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated2 = (await update2Resp.Content.ReadFromJsonAsync<ApiResponse<ProductDetailDto>>())!.Data!;
+        updated2.Categories.Should().ContainSingle(c => c.CategoryId == cat2.Id);
+
+        // 3. Update re-adding cat1 (restores soft-deleted ProductCategory)
+        var update3Req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/products/{product.Id}")
+        {
+            Content = JsonContent.Create(new UpdateProductRequestDto(
+                Name: $"Test Product Updated {suffix}",
+                Slug: $"test-product-{suffix}",
+                BasePrice: 120000m,
+                ShortDescription: "Short 2",
+                FullDescription: "Full 2",
+                BrandId: null,
+                IsFeatured: true,
+                MetaTitle: null,
+                MetaDescription: null,
+                MetaKeywords: null,
+                CategoryIds: new List<Guid> { cat1.Id, cat2.Id },
+                PrimaryCategoryId: cat1.Id))
+        };
+        update3Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var update3Resp = await _client.SendAsync(update3Req);
+        update3Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated3 = (await update3Resp.Content.ReadFromJsonAsync<ApiResponse<ProductDetailDto>>())!.Data!;
+        updated3.Categories.Should().HaveCount(2);
+        updated3.Categories.Should().ContainSingle(c => c.CategoryId == cat1.Id && c.IsPrimary);
     }
 }

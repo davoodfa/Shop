@@ -1,4 +1,4 @@
-import type { ProductDetailDto } from '~/types/api'
+import type { ProductDetailDto, StorefrontArticleDetailDto } from '~/types/api'
 
 export interface BreadcrumbItem {
   name: string
@@ -7,8 +7,9 @@ export interface BreadcrumbItem {
 
 export const useSeo = () => {
   const config = useRuntimeConfig()
-  const siteUrl = (config.public.siteUrl as string) || 'http://localhost:3000'
-  const siteName = (config.public.siteName as string) || 'فروشگاه اینترنتی'
+  const { settings, currencyCode } = useStoreSettings()
+  const siteUrl = computed(() => settings.value.canonicalDomain || (config.public.siteUrl as string) || 'http://localhost:3000')
+  const siteName = computed(() => settings.value.siteTitle || settings.value.storeName || (config.public.siteName as string) || 'فروشگاه اینترنتی')
 
   const setPageSeo = (options: {
     title: string
@@ -19,15 +20,20 @@ export const useSeo = () => {
     noindex?: boolean
     breadcrumbs?: BreadcrumbItem[]
     product?: ProductDetailDto
+    article?: StorefrontArticleDetailDto
   }) => {
-    const canonicalUrl = `${siteUrl}${options.canonicalPath || ''}`
-    const fullTitle = `${options.title} | ${siteName}`
-    const desc = options.description || (config.public.siteDescription as string)
+    const baseUrl = siteUrl.value
+    const brandName = siteName.value
+    const canonicalUrl = `${baseUrl}${options.canonicalPath || ''}`
+    const fullTitle = !options.title || options.title === brandName
+      ? brandName
+      : `${options.title} | ${brandName}`
+    const desc = options.description || settings.value.metaDescription || (config.public.siteDescription as string)
     const imgUrl = options.image?.startsWith('http')
       ? options.image
       : options.image
         ? `${config.public.apiBaseUrl}${options.image}`
-        : `${siteUrl}/og-image.jpg`
+        : `${baseUrl}/og-image.jpg`
 
     useServerSeoMeta({
       title: options.title,
@@ -37,7 +43,7 @@ export const useSeo = () => {
       ogDescription: desc,
       ogUrl: canonicalUrl,
       ogImage: imgUrl,
-      ogType: options.type === 'product' ? 'product' : 'website',
+      ogType: options.type === 'product' ? 'product' : options.type === 'article' ? 'article' : 'website',
       ogLocale: 'fa_IR',
       twitterCard: 'summary_large_image',
       twitterTitle: fullTitle,
@@ -58,7 +64,7 @@ export const useSeo = () => {
             '@type': 'ListItem',
             'position': index + 1,
             'name': item.name,
-            'item': `${siteUrl}${item.path}`
+            'item': `${baseUrl}${item.path}`
           }))
         })
       })
@@ -81,10 +87,47 @@ export const useSeo = () => {
           'offers': {
             '@type': 'Offer',
             'url': canonicalUrl,
-            'priceCurrency': 'USD',
+            'priceCurrency': currencyCode.value,
             'price': p.price,
             'itemCondition': 'https://schema.org/NewCondition',
             'availability': p.isAvailable ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
+          }
+        })
+      })
+    }
+
+    // 3. Article Schema.org JSON-LD
+    if (options.article) {
+      const art = options.article
+      const artImg = art.featuredImageUrl
+        ? (art.featuredImageUrl.startsWith('http') ? art.featuredImageUrl : `${config.public.apiBaseUrl}${art.featuredImageUrl}`)
+        : `${baseUrl}/og-image.jpg`
+
+      scripts.push({
+        type: 'application/ld+json',
+        innerHTML: JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          'headline': art.title,
+          'description': art.summary || art.metaDescription || art.title,
+          'image': [artImg],
+          'datePublished': art.publishedAtUtc,
+          'dateModified': art.publishedAtUtc,
+          'author': {
+            '@type': 'Person',
+            'name': art.author || brandName
+          },
+          'publisher': {
+            '@type': 'Organization',
+            'name': brandName,
+            'logo': {
+              '@type': 'ImageObject',
+              'url': `${baseUrl}/favicon.ico`
+            }
+          },
+          'mainEntityOfPage': {
+            '@type': 'WebPage',
+            '@id': canonicalUrl
           }
         })
       })

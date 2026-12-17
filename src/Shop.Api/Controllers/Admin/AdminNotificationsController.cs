@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Shop.Api.Common;
 using Shop.Application.Common;
 using Shop.Application.Modules.Notifications;
+using Shop.Domain.Modules.Identity;
 using Shop.Domain.Modules.Notifications;
+using Shop.Infrastructure.Authentication;
 using Shop.Infrastructure.Persistence;
 
 namespace Shop.Api.Controllers.Admin;
@@ -39,7 +41,14 @@ public class AdminNotificationsController : ApiController
                 t.SubjectTemplate,
                 t.BodyTemplate,
                 t.Language,
-                t.IsActive))
+                t.IsActive,
+                t.Provider,
+                t.ExternalTemplateId,
+                t.Description,
+                t.ExpectedParameters,
+                t.SendType,
+                t.CreatedAtUtc,
+                t.UpdatedAtUtc))
             .ToListAsync(cancellationToken);
 
         return HandleResult(Result.Success<IReadOnlyList<NotificationTemplateDto>>(templates));
@@ -52,23 +61,30 @@ public class AdminNotificationsController : ApiController
     {
         if (!Enum.TryParse<NotificationChannel>(request.Channel, true, out var channel))
         {
-            return HandleResult(Result.Failure(Error.Validation("Channel.Invalid", "Invalid channel. Allowed values: Sms, Email.")));
+            return HandleResult(Result.Failure(Error.Validation("Channel.Invalid", "کانال انتخابی نامعتبر است. مقادیر مجاز: Sms, Email")));
         }
 
         var template = NotificationTemplate.Create(
-            request.Type,
-            channel,
-            request.SubjectTemplate,
-            request.BodyTemplate,
-            request.Language ?? "fa",
-            request.IsActive);
+            type: request.Type,
+            channel: channel,
+            subjectTemplate: request.SubjectTemplate,
+            bodyTemplate: request.BodyTemplate,
+            language: request.Language ?? "fa",
+            isActive: request.IsActive,
+            provider: request.Provider ?? "SmsIr",
+            externalTemplateId: request.ExternalTemplateId,
+            description: request.Description,
+            expectedParameters: request.ExpectedParameters,
+            sendType: request.SendType ?? "Verify");
 
         await _context.NotificationTemplates.AddAsync(template, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
         var dto = new NotificationTemplateDto(
             template.Id, template.Type, template.Channel.ToString(), template.SubjectTemplate,
-            template.BodyTemplate, template.Language, template.IsActive);
+            template.BodyTemplate, template.Language, template.IsActive, template.Provider,
+            template.ExternalTemplateId, template.Description, template.ExpectedParameters,
+            template.SendType, template.CreatedAtUtc, template.UpdatedAtUtc);
 
         return HandleResult(Result.Success(dto));
     }
@@ -81,34 +97,100 @@ public class AdminNotificationsController : ApiController
         var template = await _context.NotificationTemplates.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (template == null)
         {
-            return HandleResult(Result.Failure(Error.NotFound("Template.NotFound", "Template not found.")));
+            return HandleResult(Result.Failure(Error.NotFound("Template.NotFound", "قالب مورد نظر یافت نشد.")));
         }
 
-        template.Update(request.SubjectTemplate, request.BodyTemplate, request.IsActive, request.Language ?? template.Language);
+        template.Update(
+            subjectTemplate: request.SubjectTemplate,
+            bodyTemplate: request.BodyTemplate,
+            isActive: request.IsActive,
+            language: request.Language ?? template.Language,
+            provider: request.Provider,
+            externalTemplateId: request.ExternalTemplateId,
+            description: request.Description,
+            expectedParameters: request.ExpectedParameters,
+            sendType: request.SendType);
+
         await _context.SaveChangesAsync(cancellationToken);
 
         var dto = new NotificationTemplateDto(
             template.Id, template.Type, template.Channel.ToString(), template.SubjectTemplate,
-            template.BodyTemplate, template.Language, template.IsActive);
+            template.BodyTemplate, template.Language, template.IsActive, template.Provider,
+            template.ExternalTemplateId, template.Description, template.ExpectedParameters,
+            template.SendType, template.CreatedAtUtc, template.UpdatedAtUtc);
 
         return HandleResult(Result.Success(dto));
     }
 
-    // 4. Get Notification Audit Logs
+    // 4. Get Notification Audit Logs with filtering and pagination
     [HttpGet("logs")]
     [ProducesResponseType(typeof(ApiResponse<PagedList<NotificationLogDto>>), StatusCodes.Status200OK)]
     public async Task<ActionResult> GetLogs(
+        [FromQuery] string? phoneNumber = null,
+        [FromQuery] string? notificationType = null,
+        [FromQuery] string? channel = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string? provider = null,
+        [FromQuery] bool? isSuccess = null,
+        [FromQuery] DateTime? fromDateUtc = null,
+        [FromQuery] DateTime? toDateUtc = null,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         var query = _context.NotificationLogs.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(phoneNumber))
+        {
+            var cleanPhone = phoneNumber.Trim();
+            query = query.Where(l => l.Recipient.Contains(cleanPhone));
+        }
+
+        if (!string.IsNullOrWhiteSpace(notificationType))
+        {
+            var cleanType = notificationType.Trim();
+            query = query.Where(l => l.NotificationType == cleanType);
+        }
+
+        if (!string.IsNullOrWhiteSpace(channel) && Enum.TryParse<NotificationChannel>(channel, true, out var ch))
+        {
+            query = query.Where(l => l.Channel == ch);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<NotificationStatus>(status, true, out var st))
+        {
+            query = query.Where(l => l.Status == st);
+        }
+
+        if (!string.IsNullOrWhiteSpace(provider))
+        {
+            var cleanProv = provider.Trim();
+            query = query.Where(l => l.Provider == cleanProv);
+        }
+
+        if (isSuccess.HasValue)
+        {
+            query = query.Where(l => l.IsSuccess == isSuccess.Value);
+        }
+
+        if (fromDateUtc.HasValue)
+        {
+            query = query.Where(l => l.SentAtUtc >= fromDateUtc.Value);
+        }
+
+        if (toDateUtc.HasValue)
+        {
+            query = query.Where(l => l.SentAtUtc <= toDateUtc.Value);
+        }
+
         var total = await query.CountAsync(cancellationToken);
+        var safePage = Math.Max(1, pageNumber);
+        var safeSize = Math.Clamp(pageSize, 1, 100);
 
         var items = await query
             .OrderByDescending(l => l.SentAtUtc)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
+            .Skip((safePage - 1) * safeSize)
+            .Take(safeSize)
             .Select(l => new NotificationLogDto(
                 l.Id,
                 l.Recipient,
@@ -118,10 +200,16 @@ public class AdminNotificationsController : ApiController
                 l.Content,
                 l.IsSuccess,
                 l.ErrorMessage,
-                l.SentAtUtc))
+                l.SentAtUtc,
+                l.Provider,
+                l.MessageId,
+                l.Status.ToString(),
+                l.RetryCount,
+                l.Cost,
+                l.OrderId))
             .ToListAsync(cancellationToken);
 
-        var paged = new PagedList<NotificationLogDto>(items, total, pageNumber, pageSize);
+        var paged = new PagedList<NotificationLogDto>(items, total, safePage, safeSize);
         return HandleResult(Result.Success(paged));
     }
 
@@ -132,7 +220,7 @@ public class AdminNotificationsController : ApiController
     {
         if (!Enum.TryParse<NotificationChannel>(request.Channel, true, out var channel))
         {
-            return HandleResult(Result.Failure(Error.Validation("Channel.Invalid", "Invalid channel.")));
+            return HandleResult(Result.Failure(Error.Validation("Channel.Invalid", "کانال ارسالی نامعتبر است.")));
         }
 
         var tokens = request.Tokens ?? new Dictionary<string, string>
@@ -140,7 +228,8 @@ public class AdminNotificationsController : ApiController
             ["CustomerName"] = "مدیر تست",
             ["OrderNumber"] = "ORD-TEST-9999",
             ["Amount"] = "1,500,000",
-            ["TrackingNumber"] = "TRK-987654321"
+            ["TrackingCode"] = "TRK-987654321",
+            ["Code"] = "54321"
         };
 
         var success = await _notificationService.SendNotificationAsync(
@@ -162,21 +251,38 @@ public record NotificationTemplateDto(
     string? SubjectTemplate,
     string BodyTemplate,
     string Language,
-    bool IsActive);
+    bool IsActive,
+    string? Provider,
+    int? ExternalTemplateId,
+    string? Description,
+    string? ExpectedParameters,
+    string SendType,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc);
 
 public record CreateNotificationTemplateRequestDto(
     string Type,
     string Channel,
     string? SubjectTemplate,
     string BodyTemplate,
-    string? Language,
-    bool IsActive);
+    string? Language = "fa",
+    bool IsActive = true,
+    string? Provider = "SmsIr",
+    int? ExternalTemplateId = null,
+    string? Description = null,
+    string? ExpectedParameters = null,
+    string? SendType = "Verify");
 
 public record UpdateNotificationTemplateRequestDto(
     string? SubjectTemplate,
     string BodyTemplate,
-    string? Language,
-    bool IsActive);
+    string? Language = "fa",
+    bool IsActive = true,
+    string? Provider = null,
+    int? ExternalTemplateId = null,
+    string? Description = null,
+    string? ExpectedParameters = null,
+    string? SendType = null);
 
 public record NotificationLogDto(
     Guid Id,
@@ -187,7 +293,13 @@ public record NotificationLogDto(
     string Content,
     bool IsSuccess,
     string? ErrorMessage,
-    DateTime SentAtUtc);
+    DateTime SentAtUtc,
+    string? Provider,
+    string? MessageId,
+    string Status,
+    int RetryCount,
+    decimal? Cost,
+    Guid? OrderId);
 
 public record TestNotificationRequestDto(
     string NotificationType,

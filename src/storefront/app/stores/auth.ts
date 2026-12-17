@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { CurrentUserDto, AuthResponseDto } from '~/types/api'
+import type { CurrentUserDto, AuthResponseDto, SendOtpResponseDto } from '~/types/api'
 
 export const useAuthStore = defineStore('auth', () => {
   const tokenCookie = useCookie<string | null>('shop_auth_token', {
@@ -40,9 +40,41 @@ export const useAuthStore = defineStore('auth', () => {
     userCookie.value = null
   }
 
+  const mergeGuestCart = async (guestId: string) => {
+    try {
+      await api.post('/api/v1/storefront/cart/merge', { guestId })
+    } catch {
+      // Ignore merge errors - guest cart will be loaded next time anyway
+    }
+  }
+
+  const sendOtp = async (phoneNumber: string) => {
+    return await api.post<SendOtpResponseDto>('/api/v1/auth/send-otp', { phoneNumber })
+  }
+
+  const verifyOtp = async (phoneNumber: string, code: string) => {
+    const res = await api.post<AuthResponseDto>('/api/v1/auth/verify-otp', { phoneNumber, code })
+    setAuth(res)
+    
+    // Merge guest cart after successful authentication
+    const cartStore = useCartStore()
+    if (cartStore.guestIdCookie.value) {
+      await mergeGuestCart(cartStore.guestIdCookie.value)
+      await cartStore.fetchCart() // Refresh cart after merge
+    }
+    return res
+  }
+
   const login = async (email: string, password: string) => {
     const res = await api.post<AuthResponseDto>('/api/v1/auth/login', { email, password })
     setAuth(res)
+    
+    // Merge guest cart after successful authentication
+    const cartStore = useCartStore()
+    if (cartStore.guestIdCookie.value) {
+      await mergeGuestCart(cartStore.guestIdCookie.value)
+      await cartStore.fetchCart() // Refresh cart after merge
+    }
     return res
   }
 
@@ -55,6 +87,13 @@ export const useAuthStore = defineStore('auth', () => {
   }) => {
     const res = await api.post<AuthResponseDto>('/api/v1/auth/register', payload)
     setAuth(res)
+    
+    // Merge guest cart after successful authentication
+    const cartStore = useCartStore()
+    if (cartStore.guestIdCookie.value) {
+      await mergeGuestCart(cartStore.guestIdCookie.value)
+      await cartStore.fetchCart() // Refresh cart after merge
+    }
     return res
   }
 
@@ -98,6 +137,8 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     user,
     isAuthenticated,
+    sendOtp,
+    verifyOtp,
     login,
     register,
     logout,

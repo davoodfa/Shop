@@ -14,7 +14,10 @@ public class FakePaymentProvider : IPaymentProvider
         CancellationToken cancellationToken = default)
     {
         var authority = $"FAKE-AUTH-{Guid.NewGuid():N}";
-        var redirectUrl = $"{request.CallbackUrl}?authority={authority}&tracking={request.TrackingNumber}";
+        var redirectUrl = PaymentCallbackUrl.AppendQuery(
+            request.CallbackUrl,
+            ("authority", authority),
+            ("tracking", request.TrackingNumber));
 
         var response = new ProviderPaymentInitiationResponse(
             IsSuccess: true,

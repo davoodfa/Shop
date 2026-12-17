@@ -2,16 +2,11 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, notify } from '@/services/api'
+import MediaPickerModal from '@/views/cms/components/MediaPickerModal.vue'
 
 const router = useRouter()
 
-const currentStep = ref(1)
-const loading = ref(false)
-const saving = ref(false)
-const publishing = ref(false)
-const creatingStarter = ref(false)
-
-const setupStatus = ref<{
+interface StoreSetupStatusData {
   setupStatus: number
   setupStatusDescription: string
   activeStep: number
@@ -19,7 +14,22 @@ const setupStatus = ref<{
   settings: any
   isReadyForPublication: boolean
   missingRequirements: string[]
-} | null>(null)
+}
+
+const currentStep = ref(1)
+const loading = ref(false)
+const saving = ref(false)
+const publishing = ref(false)
+const creatingStarter = ref(false)
+const importingCsv = ref(false)
+const csvFile = ref<File | null>(null)
+const categoriesList = ref<Array<{ name: string; slug: string }>>([])
+
+// Media picker state
+const mediaPickerOpen = ref(false)
+const mediaPickerTarget = ref<'logo' | 'favicon' | 'heroBanner'>('logo')
+
+const setupStatus = ref<StoreSetupStatusData | null>(null)
 
 // Step 1: Identity
 const identityForm = ref({
@@ -64,8 +74,11 @@ const shippingForm = ref({
 
 // Step 6: Payment
 const paymentForm = ref({
-  provider: 'ZarinPal',
-  merchantId: '00000000-0000-0000-0000-000000000000',
+  provider: 'Zibal',
+  merchantId: '',
+  terminalId: '',
+  apiKey: '',
+  displayName: '',
   isSandbox: true,
   isActive: true
 })
@@ -74,7 +87,7 @@ const paymentForm = ref({
 const homepageForm = ref({
   heroTitle: 'فروشگاه اینترنتی مدرن',
   heroSubtitle: 'خرید آسان، قیمت مناسب و تحویل سریع درب منزل',
-  heroBannerUrl: '/uploads/banners/hero-default.svg',
+  heroBannerUrl: '/uploads/banners/banner-hero-fresh.webp',
   featuredCategorySlugs: [] as string[]
 })
 
@@ -86,26 +99,72 @@ const seoForm = ref({
   canonicalDomain: 'https://myshop.ir'
 })
 
+const currencyUnitLabel = computed(() => financialForm.value.displayCurrencyUnit || 'تومان')
+
 const isStepCompleted = (stepNum: number) => {
   return setupStatus.value?.completedSteps?.includes(stepNum) ?? false
 }
 
-const loadSetupStatus = async () => {
+const openMediaPicker = (target: 'logo' | 'favicon' | 'heroBanner') => {
+  mediaPickerTarget.value = target
+  mediaPickerOpen.value = true
+}
+
+const onMediaSelected = (item: { url: string }) => {
+  if (mediaPickerTarget.value === 'logo') {
+    identityForm.value.logoUrl = item.url
+  } else if (mediaPickerTarget.value === 'favicon') {
+    identityForm.value.faviconUrl = item.url
+  } else if (mediaPickerTarget.value === 'heroBanner') {
+    homepageForm.value.heroBannerUrl = item.url
+  }
+}
+
+const loadCategories = async () => {
+  try {
+    const res = await api.get<any[]>('api/v1/admin/categories')
+    if (Array.isArray(res)) {
+      const flat: Array<{ name: string; slug: string }> = []
+      const walk = (items: any[]) => {
+        for (const c of items) {
+          flat.push({ name: c.name, slug: c.slug })
+          if (Array.isArray(c.subCategories) && c.subCategories.length > 0) {
+            walk(c.subCategories)
+          }
+        }
+      }
+      walk(res)
+      categoriesList.value = flat
+    }
+  } catch {
+    categoriesList.value = []
+  }
+}
+
+const loadSetupStatus = async (preserveCurrentStep = false) => {
   loading.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; data: any }>('api/v1/admin/store-setup/status')
-    if (res.isSuccess) {
-      setupStatus.value = res.data
-      currentStep.value = res.data.activeStep || 1
+    const data = await api.get<StoreSetupStatusData>('api/v1/admin/store-setup/status')
+    if (data) {
+      setupStatus.value = data
+      if (!preserveCurrentStep) {
+        currentStep.value = data.activeStep || 1
+      }
 
-      const s = res.data.settings
+      const s = data.settings
       if (s) {
         if (s.identity) identityForm.value = { ...identityForm.value, ...s.identity }
         if (s.financial) financialForm.value = { ...financialForm.value, ...s.financial }
         if (s.inventory) inventoryForm.value = { ...inventoryForm.value, ...s.inventory }
         if (s.shipping) shippingForm.value = { ...shippingForm.value, ...s.shipping }
         if (s.payment) paymentForm.value = { ...paymentForm.value, ...s.payment }
-        if (s.homepage) homepageForm.value = { ...homepageForm.value, ...s.homepage }
+        if (s.homepage) {
+          homepageForm.value = {
+            ...homepageForm.value,
+            ...s.homepage,
+            featuredCategorySlugs: Array.isArray(s.homepage.featuredCategorySlugs) ? s.homepage.featuredCategorySlugs : []
+          }
+        }
         if (s.seo) seoForm.value = { ...seoForm.value, ...s.seo }
       }
     }
@@ -116,9 +175,13 @@ const loadSetupStatus = async () => {
   }
 }
 
-const saveStep = async (stepNum: number) => {
+const saveStep = async (stepNum: number, advanceStep = true): Promise<boolean> => {
   saving.value = true
   let payload: any = {}
+
+  if (stepNum === 1 && identityForm.value.domain && seoForm.value.canonicalDomain === 'https://myshop.ir') {
+    seoForm.value.canonicalDomain = identityForm.value.domain
+  }
 
   switch (stepNum) {
     case 1: payload = identityForm.value; break
@@ -132,19 +195,16 @@ const saveStep = async (stepNum: number) => {
   }
 
   try {
-    const res = await api.request<{ isSuccess: boolean; data: any; message: string }>(`api/v1/admin/store-setup/step/${stepNum}`, {
-      method: 'POST',
-      body: payload
-    })
-    if (res.isSuccess) {
-      notify(res.message || `مرحله ${stepNum} با موفقیت ذخیره شد.`, 'success')
-      setupStatus.value = res.data
-      if (currentStep.value < 8) {
-        currentStep.value++
-      }
+    const data = await api.post<StoreSetupStatusData>(`api/v1/admin/store-setup/step/${stepNum}`, payload)
+    setupStatus.value = data
+    notify(`اطلاعات مرحله ${stepNum} با موفقیت ذخیره شد.`, 'success')
+    if (advanceStep && currentStep.value < 8) {
+      currentStep.value++
     }
+    return true
   } catch (err: any) {
     notify(err.message || 'خطا در ذخیره مرحله', 'error')
+    return false
   } finally {
     saving.value = false
   }
@@ -153,14 +213,11 @@ const saveStep = async (stepNum: number) => {
 const createStarterCategories = async () => {
   creatingStarter.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; data: number; message: string }>('api/v1/admin/store-setup/starter-categories', {
-      method: 'POST',
-      body: { templateGroup: selectedStarterGroup.value }
+    const count = await api.post<number>('api/v1/admin/store-setup/starter-categories', {
+      templateGroup: selectedStarterGroup.value
     })
-    if (res.isSuccess) {
-      notify(res.message || 'دسته‌بندی‌های پایه ایجاد شدند.', 'success')
-      await loadSetupStatus()
-    }
+    notify(`تعداد ${count ?? 0} دسته‌بندی پایه ایجاد گردید.`, 'success')
+    await Promise.all([loadSetupStatus(true), loadCategories()])
   } catch (err: any) {
     notify(err.message || 'خطا در ایجاد دسته‌بندی‌های الگو', 'error')
   } finally {
@@ -168,16 +225,55 @@ const createStarterCategories = async () => {
   }
 }
 
+const onCsvFileChange = (event: Event) => {
+  const target = event.target as HTMLInputElement
+  csvFile.value = target.files?.[0] ?? null
+}
+
+const downloadCsvTemplate = () => {
+  const csvContent = '\uFEFFname,slug,price,sku,category,stock\nسیب قرمز، درجه یک,red-apple,35000,SKU-APPLE-01,میوه تازه,50\nبرنج طارم هاشمی,tarom-rice,125000,SKU-RICE-01,خواربار و خشکبار,25\n'
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'catalog-template.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+const importCatalogCsv = async () => {
+  if (!csvFile.value) {
+    notify('لطفاً ابتدا یک فایل CSV انتخاب فرمایید.', 'warning')
+    return
+  }
+
+  importingCsv.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', csvFile.value)
+    const count = await api.post<number>('api/v1/admin/store-setup/import-catalog', formData, true)
+    notify(`تعداد ${count ?? 0} کالا با موفقیت وارد سامانه شد.`, 'success')
+    csvFile.value = null
+    await Promise.all([loadSetupStatus(true), loadCategories()])
+  } catch (err: any) {
+    notify(err.message || 'خطا در ورود فایل CSV کالاها', 'error')
+  } finally {
+    importingCsv.value = false
+  }
+}
+
 const publishStore = async () => {
   publishing.value = true
   try {
-    const res = await api.request<{ isSuccess: boolean; message: string }>('api/v1/admin/store-setup/publish', {
-      method: 'POST'
-    })
-    if (res.isSuccess) {
-      notify(res.message || 'فروشگاه واقعی با موفقیت منتشر شد!', 'success')
-      router.push('/dashboard')
+    // Always save Step 8 SEO data before publishing so edits are never discarded
+    const step8Saved = await saveStep(8, false)
+    if (!step8Saved) {
+      return
     }
+
+    await api.post<boolean>('api/v1/admin/store-setup/publish')
+    notify('فروشگاه واقعی با موفقیت منتشر و فعال شد!', 'success')
+    router.push('/dashboard')
   } catch (err: any) {
     notify(err.message || 'خطا در انتشار فروشگاه', 'error')
   } finally {
@@ -200,15 +296,27 @@ const onCurrencyChange = (val: string) => {
 
 onMounted(() => {
   loadSetupStatus()
+  loadCategories()
 })
 </script>
 
 <template>
   <div class="store-setup-wizard">
     <!-- Header -->
-    <div class="d-flex align-center justify-space-between mb-6">
+    <div class="d-flex align-center justify-space-between mb-6 flex-wrap gap-3">
       <div>
-        <h1 class="text-h5 font-weight-bold mb-1">ویزارد راه‌اندازی فروشگاه جدید</h1>
+        <div class="d-flex align-center gap-2 mb-1">
+          <h1 class="text-h5 font-weight-bold">ویزارد راه‌اندازی فروشگاه جدید</h1>
+          <v-chip
+            v-if="setupStatus?.setupStatus === 3"
+            color="success"
+            size="small"
+            variant="flat"
+            prepend-icon="mdi-check-decagram"
+          >
+            منتشر شده
+          </v-chip>
+        </div>
         <p class="text-body-2 text-medium-emphasis">
           راهنمای گام‌به‌گام ۸ مرحله‌ای جهت پیکربندی هویت، مسائل مالی، کاتالوگ، انبار، ارسال، پرداخت و سئو
         </p>
@@ -273,6 +381,28 @@ onMounted(() => {
               placeholder="مثال: https://myshop.ir"
             ></v-text-field>
           </v-col>
+          <v-col cols="12" md="6">
+            <v-text-field
+              v-model="identityForm.logoUrl"
+              label="آدرس لوگوی فروشگاه"
+              variant="outlined"
+              density="comfortable"
+              placeholder="/uploads/general/logo.png"
+              append-inner-icon="mdi-image-search-outline"
+              @click:append-inner="openMediaPicker('logo')"
+            ></v-text-field>
+          </v-col>
+          <v-col cols="12" md="6">
+            <v-text-field
+              v-model="identityForm.faviconUrl"
+              label="آدرس فاوآیکون (Favicon)"
+              variant="outlined"
+              density="comfortable"
+              placeholder="/favicon.png"
+              append-inner-icon="mdi-image-search-outline"
+              @click:append-inner="openMediaPicker('favicon')"
+            ></v-text-field>
+          </v-col>
           <v-col cols="12">
             <v-textarea
               v-model="identityForm.description"
@@ -318,7 +448,7 @@ onMounted(() => {
           گام دوم: تنظیمات مالی و واحد پولی (تومان و ریال)
         </h2>
         <v-alert type="info" variant="tonal" class="mb-4">
-          سیستم به صورت صریح میان «تومان» و «ریال» تمایز قائل شده و هیچ‌گونه تبدیل خودکار و ضمنی رخ نخواهد داد.
+          سیستم به صورت صریح میان «تومان» و «ریال» تمایز قائل شده و تنظیمات مالیات بر ارزش افزوده به قوانین مالیاتی فروشگاه اعمال می‌شود.
         </v-alert>
 
         <v-row>
@@ -377,11 +507,11 @@ onMounted(() => {
         </h2>
 
         <v-card variant="outlined" class="pa-4 mb-4 rounded-lg bg-slate-50">
-          <h3 class="text-subtitle-1 font-weight-bold mb-2">قالب‌های دسته‌بندی اختیاری (Starter Templates)</h3>
+          <h3 class="text-subtitle-1 font-weight-bold mb-2">۱. قالب‌های دسته‌بندی اختیاری (Starter Templates)</h3>
           <p class="text-body-2 text-medium-emphasis mb-3">
             می‌توانید برای تسریع کار، یک ساختار دسته‌بندی استاندارد بدون کالای جعلی انتخاب فرمایید:
           </p>
-          <div class="d-flex align-center gap-3">
+          <div class="d-flex align-center gap-3 flex-wrap">
             <v-select
               v-model="selectedStarterGroup"
               :items="[
@@ -394,7 +524,7 @@ onMounted(() => {
               item-value="value"
               density="compact"
               variant="outlined"
-              style="max-width: 280px"
+              style="min-width: 240px; max-width: 280px"
               hide-details
             ></v-select>
 
@@ -409,7 +539,40 @@ onMounted(() => {
           </div>
         </v-card>
 
-        <div class="d-flex gap-3">
+        <v-card variant="outlined" class="pa-4 mb-4 rounded-lg">
+          <h3 class="text-subtitle-1 font-weight-bold mb-2">۲. ورود دسته‌جمعی کالاها با فایل CSV</h3>
+          <p class="text-body-2 text-medium-emphasis mb-3">
+            ستون‌های فایل CSV به ترتیب: <code>name, slug, price, sku, category, stock</code> (ستون‌های <code>sku</code>، <code>category</code> و <code>stock</code> اختیاری هستند).
+          </p>
+          <div class="d-flex align-center gap-3 flex-wrap">
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              class="text-body-2"
+              @change="onCsvFileChange"
+            />
+            <v-btn
+              color="primary"
+              variant="flat"
+              prepend-icon="mdi-upload"
+              :loading="importingCsv"
+              :disabled="!csvFile"
+              @click="importCatalogCsv"
+            >
+              بارگذاری فایل CSV
+            </v-btn>
+            <v-btn
+              variant="text"
+              color="secondary"
+              prepend-icon="mdi-download"
+              @click="downloadCsvTemplate"
+            >
+              دانلود فایل نمونه
+            </v-btn>
+          </div>
+        </v-card>
+
+        <div class="d-flex gap-3 flex-wrap">
           <v-btn color="secondary" variant="outlined" prepend-icon="mdi-plus" to="/categories">
             مدیریت دستی دسته‌بندی‌ها
           </v-btn>
@@ -480,7 +643,7 @@ onMounted(() => {
           <v-col cols="12" md="6">
             <v-text-field
               v-model.number="shippingForm.primaryMethodCost"
-              label="هزینه ثابت ارسال (تومان) *"
+              :label="`هزینه ثابت ارسال (${currencyUnitLabel}) *`"
               variant="outlined"
               type="number"
               density="comfortable"
@@ -489,7 +652,7 @@ onMounted(() => {
           <v-col cols="12" md="6">
             <v-text-field
               v-model.number="shippingForm.freeShippingThreshold"
-              label="سقف خرید جهت ارسال رایگان (تومان)"
+              :label="`سقف خرید جهت ارسال رایگان (${currencyUnitLabel})`"
               variant="outlined"
               type="number"
               density="comfortable"
@@ -518,8 +681,13 @@ onMounted(() => {
             <v-select
               v-model="paymentForm.provider"
               :items="[
+                { title: 'زیبال (Zibal - پیشنهادی)', value: 'Zibal' },
                 { title: 'زرین‌پال (ZarinPal IPG)', value: 'ZarinPal' },
                 { title: 'پرداخت الکترونیک سداد (Sadad)', value: 'Sadad' },
+                { title: 'آسان‌پرداخت (آپ)', value: 'AsanPardakht' },
+                { title: 'سامان‌کیش (SEP)', value: 'Saman' },
+                { title: 'به‌پرداخت ملت', value: 'Mellat' },
+                { title: 'پارسیان (PEC)', value: 'Parsian' },
                 { title: 'پرداخت در محل / کارت‌به‌کارت', value: 'Manual' }
               ]"
               item-title="title"
@@ -532,7 +700,24 @@ onMounted(() => {
           <v-col cols="12" md="6">
             <v-text-field
               v-model="paymentForm.merchantId"
-              label="مرچنت‌آیدی / شناسه درگاه *"
+              label="مرچنت‌آیدی / شناسه پذیرنده *"
+              variant="outlined"
+              density="comfortable"
+              placeholder="مثال: zibal (در حالت تست زیبال) یا شناسه اختصاصی درگاه"
+            ></v-text-field>
+          </v-col>
+          <v-col v-if="['Sadad', 'Saman', 'Mellat', 'Parsian'].includes(paymentForm.provider)" cols="12" md="6">
+            <v-text-field
+              v-model="paymentForm.terminalId"
+              label="شماره ترمینال (Terminal ID) *"
+              variant="outlined"
+              density="comfortable"
+            ></v-text-field>
+          </v-col>
+          <v-col v-if="paymentForm.provider === 'AsanPardakht'" cols="12" md="6">
+            <v-text-field
+              v-model="paymentForm.apiKey"
+              label="کلید API درگاه *"
               variant="outlined"
               density="comfortable"
             ></v-text-field>
@@ -566,7 +751,7 @@ onMounted(() => {
           <v-col cols="12" md="6">
             <v-text-field
               v-model="homepageForm.heroTitle"
-              label="تیتر بنر اصلی صفحه اول"
+              label="تیتر بنر اصلی صفحه اول *"
               variant="outlined"
               density="comfortable"
             ></v-text-field>
@@ -585,7 +770,23 @@ onMounted(() => {
               label="آدرس فایل بنر اصلی"
               variant="outlined"
               density="comfortable"
+              append-inner-icon="mdi-image-search-outline"
+              @click:append-inner="openMediaPicker('heroBanner')"
             ></v-text-field>
+          </v-col>
+          <v-col cols="12">
+            <v-select
+              v-model="homepageForm.featuredCategorySlugs"
+              :items="categoriesList"
+              item-title="name"
+              item-value="slug"
+              label="دسته‌بندی‌های برگزیده صفحه اول"
+              variant="outlined"
+              density="comfortable"
+              multiple
+              chips
+              closable-chips
+            ></v-select>
           </v-col>
         </v-row>
       </div>
@@ -635,7 +836,15 @@ onMounted(() => {
               rows="2"
             ></v-textarea>
           </v-col>
-          <v-col cols="12">
+          <v-col cols="12" md="6">
+            <v-text-field
+              v-model="seoForm.defaultKeywords"
+              label="کلمات کلیدی پیش‌فرض (با ویرگول جدا کنید)"
+              variant="outlined"
+              density="comfortable"
+            ></v-text-field>
+          </v-col>
+          <v-col cols="12" md="6">
             <v-text-field
               v-model="seoForm.canonicalDomain"
               label="آدرس کانونیکال دامنه (Canonical URL)"
@@ -649,10 +858,10 @@ onMounted(() => {
       <!-- Bottom Step Actions -->
       <v-divider class="my-6"></v-divider>
 
-      <div class="d-flex align-center justify-space-between">
+      <div class="d-flex align-center justify-space-between flex-wrap gap-2">
         <v-btn
           variant="outlined"
-          :disabled="currentStep === 1 || saving"
+          :disabled="currentStep === 1 || saving || publishing"
           @click="currentStep--"
         >
           مرحله قبل
@@ -669,21 +878,38 @@ onMounted(() => {
             ذخیره و مرحله بعد
           </v-btn>
 
-          <v-btn
-            v-else
-            color="success"
-            variant="flat"
-            size="large"
-            prepend-icon="mdi-check-decagram"
-            :disabled="!setupStatus?.isReadyForPublication || publishing"
-            :loading="publishing"
-            @click="publishStore"
-          >
-            انتشار رسمی فروشگاه
-          </v-btn>
+          <template v-else>
+            <v-btn
+              color="primary"
+              variant="outlined"
+              :loading="saving"
+              :disabled="publishing"
+              @click="saveStep(8, false)"
+            >
+              ذخیره تنظیمات سئو
+            </v-btn>
+
+            <v-btn
+              color="success"
+              variant="flat"
+              size="large"
+              prepend-icon="mdi-check-decagram"
+              :disabled="!setupStatus?.isReadyForPublication || publishing || saving"
+              :loading="publishing"
+              @click="publishStore"
+            >
+              {{ setupStatus?.setupStatus === 3 ? 'بروزرسانی و انتشار مجدد' : 'انتشار رسمی فروشگاه' }}
+            </v-btn>
+          </template>
         </div>
       </div>
     </v-card>
+
+    <MediaPickerModal
+      v-model="mediaPickerOpen"
+      title="انتخاب تصویر از کتابخانه رسانه"
+      @select="onMediaSelected"
+    />
   </div>
 </template>
 

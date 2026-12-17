@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shop.Api.Common;
@@ -13,10 +15,12 @@ namespace Shop.Api.Controllers.Admin;
 public class AdminCmsController : ApiController
 {
     private readonly ShopDbContext _context;
+    private readonly IWebHostEnvironment? _env;
 
-    public AdminCmsController(ShopDbContext context)
+    public AdminCmsController(ShopDbContext context, IWebHostEnvironment? env = null)
     {
         _context = context;
+        _env = env;
     }
 
     // ==========================================
@@ -601,6 +605,413 @@ public class AdminCmsController : ApiController
 
         return HandleResult(Result.Success());
     }
+
+    // ==========================================
+    // 6. Articles Management (مجله و مقالات)
+    // ==========================================
+
+    [HttpGet("articles")]
+    [ProducesResponseType(typeof(ApiResponse<PagedList<AdminArticleDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetArticles(
+        [FromQuery] string? lang = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? category = null,
+        [FromQuery] ArticleStatus? status = null,
+        [FromQuery] string sortBy = "newest",
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        pageNumber = Math.Max(1, pageNumber);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _context.Articles.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(lang))
+        {
+            var targetLang = lang.Trim().ToLowerInvariant();
+            query = query.Where(a => a.Language == targetLang);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            query = query.Where(a => a.Title.ToLower().Contains(s) || a.Slug.ToLower().Contains(s) || a.Summary.ToLower().Contains(s));
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var cat = category.Trim();
+            query = query.Where(a => a.Category == cat);
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(a => a.Status == status.Value);
+        }
+
+        query = sortBy.ToLowerInvariant() switch
+        {
+            "oldest" => query.OrderBy(a => a.CreatedAtUtc),
+            "published" => query.OrderByDescending(a => a.PublishedAtUtc),
+            "views" => query.OrderByDescending(a => a.ViewCount),
+            "title" => query.OrderBy(a => a.Title),
+            _ => query.OrderByDescending(a => a.CreatedAtUtc)
+        };
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(a => new AdminArticleDto(
+                a.Id,
+                a.Title,
+                a.Slug,
+                a.Summary,
+                a.FeaturedImageUrl,
+                a.ImageAlt,
+                a.Category,
+                a.Tags,
+                a.Author,
+                a.ReadingTimeMinutes,
+                a.Status,
+                a.PublishedAtUtc,
+                a.MetaTitle,
+                a.MetaDescription,
+                a.CanonicalUrl,
+                a.Language,
+                a.ViewCount,
+                a.CreatedAtUtc,
+                a.UpdatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        var pagedList = new PagedList<AdminArticleDto>(items, totalCount, pageNumber, pageSize);
+        return HandleResult(Result.Success(pagedList));
+    }
+
+    [HttpGet("articles/{id:guid}")]
+    [ProducesResponseType(typeof(ApiResponse<AdminArticleDetailDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetArticleById(Guid id, CancellationToken cancellationToken = default)
+    {
+        var article = await _context.Articles
+            .AsNoTracking()
+            .Where(a => a.Id == id)
+            .Select(a => new AdminArticleDetailDto(
+                a.Id,
+                a.Title,
+                a.Slug,
+                a.Summary,
+                a.Content,
+                a.FeaturedImageUrl,
+                a.ImageAlt,
+                a.Category,
+                a.Tags,
+                a.Author,
+                a.ReadingTimeMinutes,
+                a.Status,
+                a.PublishedAtUtc,
+                a.MetaTitle,
+                a.MetaDescription,
+                a.CanonicalUrl,
+                a.Language,
+                a.ViewCount,
+                a.CreatedAtUtc,
+                a.UpdatedAtUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (article == null)
+        {
+            return HandleResult(Result.Failure(Error.NotFound("Article.NotFound", "Article not found.")));
+        }
+
+        return HandleResult(Result.Success(article));
+    }
+
+    [HttpPost("articles")]
+    [ProducesResponseType(typeof(ApiResponse<AdminArticleDetailDto>), StatusCodes.Status201Created)]
+    public async Task<ActionResult> CreateArticle([FromBody] CreateArticleRequestDto request, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Slug))
+        {
+            return HandleResult(Result.Failure(Error.Validation("Article.Invalid", "عنوان و شناسه یکتای مقاله الزامی است.")));
+        }
+
+        var slug = request.Slug.Trim().ToLowerInvariant();
+        var lang = string.IsNullOrWhiteSpace(request.Language) ? "fa" : request.Language.Trim().ToLowerInvariant();
+
+        var exists = await _context.Articles.AnyAsync(a => a.Slug == slug && a.Language == lang, cancellationToken);
+        if (exists)
+        {
+            return HandleResult(Result.Failure(Error.Conflict("Article.SlugExists", $"مقاله‌ای با شناسه «{slug}» در زبان «{lang}» از قبل ثبت شده است.")));
+        }
+
+        var sanitizedContent = HtmlSanitizerHelper.Sanitize(request.Content);
+
+        var article = Article.Create(
+            request.Title,
+            slug,
+            request.Summary,
+            sanitizedContent,
+            request.FeaturedImageUrl,
+            request.ImageAlt,
+            request.Category ?? "عمومی",
+            request.Tags,
+            request.Author ?? "تحریریه فروشگاه",
+            request.ReadingTimeMinutes,
+            request.Status,
+            request.PublishedAtUtc,
+            request.MetaTitle,
+            request.MetaDescription,
+            request.CanonicalUrl,
+            lang);
+
+        await _context.Articles.AddAsync(article, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var dto = new AdminArticleDetailDto(
+            article.Id,
+            article.Title,
+            article.Slug,
+            article.Summary,
+            article.Content,
+            article.FeaturedImageUrl,
+            article.ImageAlt,
+            article.Category,
+            article.Tags,
+            article.Author,
+            article.ReadingTimeMinutes,
+            article.Status,
+            article.PublishedAtUtc,
+            article.MetaTitle,
+            article.MetaDescription,
+            article.CanonicalUrl,
+            article.Language,
+            article.ViewCount,
+            article.CreatedAtUtc,
+            article.UpdatedAtUtc);
+
+        return CreatedAtAction(nameof(GetArticleById), new { id = article.Id }, new ApiResponse<AdminArticleDetailDto>(true, dto));
+    }
+
+    [HttpPut("articles/{id:guid}")]
+    [ProducesResponseType(typeof(ApiResponse<AdminArticleDetailDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateArticle(Guid id, [FromBody] UpdateArticleRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var article = await _context.Articles.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+        if (article == null)
+        {
+            return HandleResult(Result.Failure(Error.NotFound("Article.NotFound", "Article not found.")));
+        }
+
+        var newSlug = request.Slug.Trim().ToLowerInvariant();
+        var lang = string.IsNullOrWhiteSpace(request.Language) ? article.Language : request.Language.Trim().ToLowerInvariant();
+
+        if (article.Slug != newSlug || article.Language != lang)
+        {
+            var exists = await _context.Articles.AnyAsync(a => a.Id != id && a.Slug == newSlug && a.Language == lang, cancellationToken);
+            if (exists)
+            {
+                return HandleResult(Result.Failure(Error.Conflict("Article.SlugExists", $"مقاله‌ای با شناسه «{newSlug}» در زبان «{lang}» از قبل ثبت شده است.")));
+            }
+        }
+
+        var sanitizedContent = HtmlSanitizerHelper.Sanitize(request.Content);
+
+        article.Update(
+            request.Title,
+            newSlug,
+            request.Summary,
+            sanitizedContent,
+            request.FeaturedImageUrl,
+            request.ImageAlt,
+            request.Category ?? "عمومی",
+            request.Tags,
+            request.Author ?? "تحریریه فروشگاه",
+            request.ReadingTimeMinutes,
+            request.Status,
+            request.PublishedAtUtc,
+            request.MetaTitle,
+            request.MetaDescription,
+            request.CanonicalUrl,
+            lang);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var dto = new AdminArticleDetailDto(
+            article.Id,
+            article.Title,
+            article.Slug,
+            article.Summary,
+            article.Content,
+            article.FeaturedImageUrl,
+            article.ImageAlt,
+            article.Category,
+            article.Tags,
+            article.Author,
+            article.ReadingTimeMinutes,
+            article.Status,
+            article.PublishedAtUtc,
+            article.MetaTitle,
+            article.MetaDescription,
+            article.CanonicalUrl,
+            article.Language,
+            article.ViewCount,
+            article.CreatedAtUtc,
+            article.UpdatedAtUtc);
+
+        return HandleResult(Result.Success(dto));
+    }
+
+    [HttpDelete("articles/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> DeleteArticle(Guid id, CancellationToken cancellationToken = default)
+    {
+        var article = await _context.Articles.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+        if (article == null)
+        {
+            return HandleResult(Result.Failure(Error.NotFound("Article.NotFound", "Article not found.")));
+        }
+
+        article.IsDeleted = true;
+        article.DeletedAtUtc = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return HandleResult(Result.Success());
+    }
+
+    [HttpPatch("articles/{id:guid}/status")]
+    [ProducesResponseType(typeof(ApiResponse<AdminArticleDetailDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetArticleStatus(Guid id, [FromBody] SetArticleStatusRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var article = await _context.Articles.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+        if (article == null)
+        {
+            return HandleResult(Result.Failure(Error.NotFound("Article.NotFound", "Article not found.")));
+        }
+
+        article.SetStatus(request.Status, request.PublishedAtUtc);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var dto = new AdminArticleDetailDto(
+            article.Id,
+            article.Title,
+            article.Slug,
+            article.Summary,
+            article.Content,
+            article.FeaturedImageUrl,
+            article.ImageAlt,
+            article.Category,
+            article.Tags,
+            article.Author,
+            article.ReadingTimeMinutes,
+            article.Status,
+            article.PublishedAtUtc,
+            article.MetaTitle,
+            article.MetaDescription,
+            article.CanonicalUrl,
+            article.Language,
+            article.ViewCount,
+            article.CreatedAtUtc,
+            article.UpdatedAtUtc);
+
+        return HandleResult(Result.Success(dto));
+    }
+
+    [HttpPost("articles/upload-image")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 20 * 1024 * 1024)]
+    [ProducesResponseType(typeof(ApiResponse<ArticleImageUploadResponseDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> UploadArticleImage(IFormFile file, CancellationToken cancellationToken = default)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return HandleResult(Result.Failure(Error.Validation("File", "فایلی برای آپلود انتخاب نشده است.")));
+        }
+
+        const long maxSizeBytes = 15 * 1024 * 1024;
+        if (file.Length > maxSizeBytes)
+        {
+            return HandleResult(Result.Failure(Error.Validation("File", "حجم فایل بیش از حد مجاز است (حداکثر ۱۵ مگابایت).")));
+        }
+
+        var extension = Path.GetExtension(file.FileName);
+        if (string.IsNullOrWhiteSpace(extension) || !MediaSecurityHelper.IsAllowedExtension(extension))
+        {
+            return HandleResult(Result.Failure(Error.Validation("File", "پسوند فایل مجاز نیست.")));
+        }
+
+        extension = extension.ToLowerInvariant();
+
+        if (!string.IsNullOrWhiteSpace(file.ContentType) &&
+            !file.ContentType.Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase) &&
+            !MediaSecurityHelper.IsMimeTypeConsistentWithExtension(file.ContentType, extension))
+        {
+            return HandleResult(Result.Failure(Error.Validation("File", "محتوای فایل با نوع اعلام‌شده سازگار نیست.")));
+        }
+
+        using var stream = file.OpenReadStream();
+        var buffer = new byte[Math.Min(1024, file.Length)];
+        await stream.ReadExactlyAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+        stream.Position = 0;
+
+        if (!MediaSecurityHelper.ValidateMagicBytes(buffer, extension))
+        {
+            return HandleResult(Result.Failure(Error.Validation("File", "محتوای فایل با نوع اعلام‌شده سازگار نیست.")));
+        }
+
+        var safeFileName = $"art_{Guid.NewGuid():N}{extension}";
+        var relativeUrl = $"/uploads/articles/{safeFileName}";
+
+        var webRoot = _env?.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+        var targetDir = Path.Combine(webRoot, "uploads", "articles");
+
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            var filePath = Path.Combine(targetDir, safeFileName);
+
+            if (extension == ".svg")
+            {
+                using var reader = new StreamReader(stream);
+                var svgText = await reader.ReadToEndAsync(cancellationToken);
+                var cleanSvg = MediaSecurityHelper.SanitizeSvg(svgText);
+                await System.IO.File.WriteAllTextAsync(filePath, cleanSvg, cancellationToken);
+            }
+            else
+            {
+                using var fileStream = new FileStream(filePath, FileMode.Create);
+                await stream.CopyToAsync(fileStream, cancellationToken);
+            }
+
+            // Also sync to storefront public directory if running in development
+            try
+            {
+                var storefrontDir = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "storefront", "public", "uploads", "articles"));
+                if (Directory.Exists(Path.GetDirectoryName(storefrontDir)))
+                {
+                    Directory.CreateDirectory(storefrontDir);
+                    var sfPath = Path.Combine(storefrontDir, safeFileName);
+                    System.IO.File.Copy(filePath, sfPath, true);
+                }
+            }
+            catch { }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return HandleResult(Result.Failure(Error.Failure("Storage.AccessDenied", "دسترسی به فضای ذخیره‌سازی امکان‌پذیر نیست.")));
+        }
+        catch (IOException)
+        {
+            return HandleResult(Result.Failure(Error.Failure("Storage.Error", "خطای داخلی سرور هنگام ذخیره فایل رخ داد.")));
+        }
+        catch (Exception)
+        {
+            return HandleResult(Result.Failure(Error.Failure("Storage.Unexpected", "خطای داخلی سرور هنگام ذخیره فایل رخ داد.")));
+        }
+
+        return HandleResult(Result.Success(new ArticleImageUploadResponseDto(relativeUrl, safeFileName)));
+    }
 }
 
 // Request and Response DTOs
@@ -777,3 +1188,90 @@ public record CreateLandingPageRequestDto(
     string? MetaDescription,
     string? CanonicalUrl,
     bool RobotsNoIndex);
+
+public record AdminArticleDto(
+    Guid Id,
+    string Title,
+    string Slug,
+    string Summary,
+    string? FeaturedImageUrl,
+    string? ImageAlt,
+    string Category,
+    string? Tags,
+    string Author,
+    int ReadingTimeMinutes,
+    ArticleStatus Status,
+    DateTime? PublishedAtUtc,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? CanonicalUrl,
+    string Language,
+    int ViewCount,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc);
+
+public record AdminArticleDetailDto(
+    Guid Id,
+    string Title,
+    string Slug,
+    string Summary,
+    string Content,
+    string? FeaturedImageUrl,
+    string? ImageAlt,
+    string Category,
+    string? Tags,
+    string Author,
+    int ReadingTimeMinutes,
+    ArticleStatus Status,
+    DateTime? PublishedAtUtc,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? CanonicalUrl,
+    string Language,
+    int ViewCount,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc);
+
+public record CreateArticleRequestDto(
+    string Title,
+    string Slug,
+    string Summary,
+    string Content,
+    string? FeaturedImageUrl,
+    string? ImageAlt,
+    string? Category,
+    string? Tags,
+    string? Author,
+    int ReadingTimeMinutes,
+    ArticleStatus Status,
+    DateTime? PublishedAtUtc,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? CanonicalUrl,
+    string? Language);
+
+public record UpdateArticleRequestDto(
+    string Title,
+    string Slug,
+    string Summary,
+    string Content,
+    string? FeaturedImageUrl,
+    string? ImageAlt,
+    string? Category,
+    string? Tags,
+    string? Author,
+    int ReadingTimeMinutes,
+    ArticleStatus Status,
+    DateTime? PublishedAtUtc,
+    string? MetaTitle,
+    string? MetaDescription,
+    string? CanonicalUrl,
+    string? Language);
+
+public record SetArticleStatusRequestDto(
+    ArticleStatus Status,
+    DateTime? PublishedAtUtc);
+
+public record ArticleImageUploadResponseDto(
+    string Url,
+    string FileName);

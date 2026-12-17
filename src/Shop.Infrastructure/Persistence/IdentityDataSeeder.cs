@@ -35,7 +35,8 @@ public static class IdentityDataSeeder
                     Permissions.Inventory.View, Permissions.Inventory.Manage,
                     Permissions.Orders.View, Permissions.Orders.Manage,
                     Permissions.Content.Manage, Permissions.Customers.View,
-                    Permissions.Settings.Manage, Permissions.Reports.View
+                    Permissions.Settings.Manage, Permissions.Reports.View,
+                    Permissions.Notifications.View, Permissions.Notifications.Manage, Permissions.Notifications.Send
                 }),
                 [Roles.ProductManager] = ("Product and catalog management", new[]
                 {

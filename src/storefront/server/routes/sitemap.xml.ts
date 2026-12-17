@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
     sitemapItems = [
       { loc: '/', priority: '1.0', changefreq: 'daily', lastmod: today },
       { loc: '/products', priority: '0.9', changefreq: 'daily', lastmod: today },
+      { loc: '/blog', priority: '0.8', changefreq: 'daily', lastmod: today },
       { loc: '/contact', priority: '0.6', changefreq: 'monthly', lastmod: today },
       { loc: '/page/about-us', priority: '0.5', changefreq: 'monthly', lastmod: today },
       { loc: '/page/privacy-policy', priority: '0.4', changefreq: 'monthly', lastmod: today },

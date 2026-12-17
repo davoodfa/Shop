@@ -9,4 +9,5 @@ public interface IStoreSetupService
     Task<int> CreateStarterCategoriesAsync(string templateGroup, string adminUserId, CancellationToken cancellationToken = default);
     Task<int> ImportCatalogCsvAsync(Stream fileStream, string adminUserId, CancellationToken cancellationToken = default);
     Task<bool> PublishStoreAsync(string adminUserId, CancellationToken cancellationToken = default);
+    Task<PublicStoreSettingsDto> GetPublicSettingsAsync(CancellationToken cancellationToken = default);
 }

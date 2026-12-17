@@ -24,6 +24,14 @@ const profileSuccess = ref('')
 const profileError = ref('')
 
 // Address book state
+const IRAN_PROVINCES = [
+  'تهران', 'اصفهان', 'فارس', 'خراسان رضوی', 'آذربایجان شرقی', 'آذربایجان غربی',
+  'البرز', 'قم', 'گیلان', 'مازندران', 'گلستان', 'خوزستان', 'کرمان', 'کرمانشاه',
+  'همدان', 'قزوین', 'زنجان', 'اردبیل', 'کردستان', 'لرستان', 'مرکزی', 'سمنان',
+  'یزد', 'هرمزگان', 'بوشهر', 'سیستان و بلوچستان', 'خراسان شمالی', 'خراسان جنوبی',
+  'چهارمحال و بختیاری', 'کهگیلویه و بویراحمد', 'ایلام'
+]
+
 const addresses = ref<CustomerAddressDto[]>([])
 const isLoadingAddresses = ref(false)
 const isAddingAddress = ref(false)
@@ -354,12 +362,15 @@ const handleLogout = async () => {
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">استان *</label>
-                <input
+                <select
                   v-model="addressForm.stateOrProvince"
-                  type="text"
                   required
                   class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                >
+                  <option v-for="prov in IRAN_PROVINCES" :key="prov" :value="prov">
+                    {{ prov }}
+                  </option>
+                </select>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">شهر *</label>

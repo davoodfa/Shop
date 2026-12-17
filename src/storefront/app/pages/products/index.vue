@@ -71,7 +71,7 @@ const { data, pending, refresh } = await useAsyncData(
               <li>
                 <NuxtLink
                   :to="{ query: { ...route.query, categoryId: undefined, page: undefined } }"
-                  :class="[!categoryId ? 'text-blue-600 font-bold' : 'text-slate-600 hover:text-blue-600']"
+                  :class="[!categoryId ? 'text-primary-600 font-bold' : 'text-slate-600 hover:text-primary-600']"
                   class="block py-1 transition"
                 >
                   همه دسته‌ها
@@ -80,7 +80,7 @@ const { data, pending, refresh } = await useAsyncData(
               <li v-for="cat in data?.categories" :key="cat.id">
                 <NuxtLink
                   :to="{ query: { ...route.query, categoryId: cat.id, page: undefined } }"
-                  :class="[categoryId === cat.id ? 'text-blue-600 font-bold' : 'text-slate-600 hover:text-blue-600']"
+                  :class="[categoryId === cat.id ? 'text-primary-600 font-bold' : 'text-slate-600 hover:text-primary-600']"
                   class="block py-1 transition"
                 >
                   {{ cat.name }}
@@ -96,7 +96,7 @@ const { data, pending, refresh } = await useAsyncData(
               <li>
                 <NuxtLink
                   :to="{ query: { ...route.query, brandId: undefined, page: undefined } }"
-                  :class="[!brandId ? 'text-blue-600 font-bold' : 'text-slate-600 hover:text-blue-600']"
+                  :class="[!brandId ? 'text-primary-600 font-bold' : 'text-slate-600 hover:text-primary-600']"
                   class="block py-1 transition"
                 >
                   همه برندها
@@ -105,7 +105,7 @@ const { data, pending, refresh } = await useAsyncData(
               <li v-for="b in data.brands" :key="b.id">
                 <NuxtLink
                   :to="{ query: { ...route.query, brandId: b.id, page: undefined } }"
-                  :class="[brandId === b.id ? 'text-blue-600 font-bold' : 'text-slate-600 hover:text-blue-600']"
+                  :class="[brandId === b.id ? 'text-primary-600 font-bold' : 'text-slate-600 hover:text-primary-600']"
                   class="block py-1 transition"
                 >
                   {{ b.name }}
@@ -129,7 +129,7 @@ const { data, pending, refresh } = await useAsyncData(
             <select
               :value="sortBy"
               @change="(e) => navigateTo({ query: { ...route.query, sortBy: (e.target as HTMLSelectElement).value, page: undefined } })"
-              class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-blue-500"
+              class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-primary-500"
             >
               <option value="newest">جدیدترین</option>
               <option value="price_asc">ارزان‌ترین</option>
@@ -146,7 +146,7 @@ const { data, pending, refresh } = await useAsyncData(
 
         <div
           v-else-if="data?.products.items && data.products.items.length > 0"
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+          class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"
         >
           <ProductCard
             v-for="product in data.products.items"

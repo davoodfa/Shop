@@ -1,8 +1,10 @@
 using Shop.Domain.Common;
 using Shop.Domain.Modules.Shipping;
+using System.Text.Json.Serialization;
 
 namespace Shop.Domain.Modules.Orders;
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OrderStatus
 {
     PendingPayment = 1,

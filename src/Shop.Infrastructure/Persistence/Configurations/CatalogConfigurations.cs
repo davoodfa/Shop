@@ -93,6 +93,19 @@ public class ProductAttributeConfiguration : IEntityTypeConfiguration<ProductAtt
             .IsRequired()
             .HasMaxLength(100);
 
+        builder.Property(pa => pa.Group)
+            .IsRequired()
+            .HasMaxLength(100)
+            .HasDefaultValue("مشخصات کلی");
+
+        builder.Property(pa => pa.UsageType)
+            .IsRequired()
+            .HasDefaultValue(AttributeUsageType.Both);
+
+        builder.Property(pa => pa.DisplayOrder)
+            .IsRequired()
+            .HasDefaultValue(0);
+
         builder.HasMany(pa => pa.Values)
             .WithOne(v => v.Attribute)
             .HasForeignKey(v => v.AttributeId)
@@ -295,6 +308,16 @@ public class ProductSpecificationConfiguration : IEntityTypeConfiguration<Produc
         builder.Property(ps => ps.Value)
             .IsRequired()
             .HasMaxLength(500);
+
+        builder.HasOne(ps => ps.Attribute)
+            .WithMany()
+            .HasForeignKey(ps => ps.AttributeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(ps => ps.AttributeValue)
+            .WithMany()
+            .HasForeignKey(ps => ps.AttributeValueId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

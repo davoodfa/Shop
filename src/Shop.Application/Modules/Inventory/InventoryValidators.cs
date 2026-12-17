@@ -34,8 +34,15 @@ public class StockAdjustmentValidator : AbstractValidator<StockAdjustmentRequest
 {
     public StockAdjustmentValidator()
     {
-        RuleFor(x => x.NewQuantityOnHand)
-            .GreaterThanOrEqualTo(0).WithMessage("New quantity on hand must be greater than or equal to zero.");
+        RuleFor(x => x)
+            .Must(x => x.NewQuantityOnHand.HasValue || x.QuantityDelta.HasValue)
+            .WithMessage("Either new quantity on hand or quantity delta must be provided.");
+
+        When(x => x.NewQuantityOnHand.HasValue && !x.AllowNegative, () =>
+        {
+            RuleFor(x => x.NewQuantityOnHand!.Value)
+                .GreaterThanOrEqualTo(0).WithMessage("New quantity on hand must be greater than or equal to zero.");
+        });
 
         RuleFor(x => x.Reason)
             .NotEmpty().WithMessage("Reason for adjustment is required.")

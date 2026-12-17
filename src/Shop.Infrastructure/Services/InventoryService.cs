@@ -133,6 +133,204 @@ public class InventoryService : IInventoryService
     #endregion
 
     #region Stock Management
+    public async Task<Result<PagedList<AdminStockItemDto>>> GetStocksAsync(AdminStockQueryFilter filter, CancellationToken cancellationToken = default)
+    {
+        var targetWarehouse = await ResolveWarehouseAsync(filter.WarehouseId, cancellationToken);
+        if (targetWarehouse is null)
+        {
+            return Error.NotFound("Warehouse.NotFound", "No active warehouse found.");
+        }
+
+        // 1. Ensure any active variants missing stock items in the target warehouse get initialized (0 qty)
+        await EnsureAllVariantsHaveStockItemAsync(targetWarehouse.Id, cancellationToken);
+
+        // 2. Query products and their variants
+        var baseQuery = _context.ProductVariants
+            .AsNoTracking()
+            .Where(v => !v.IsDeleted && !v.Product.IsDeleted);
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var q = filter.Search.Trim().ToLower();
+            baseQuery = baseQuery.Where(v => v.Sku.ToLower().Contains(q) || v.Product.Name.ToLower().Contains(q));
+        }
+
+        // Also check if any products exist without variants
+        var noVariantProductsQuery = _context.Products
+            .AsNoTracking()
+            .Where(p => !p.IsDeleted && !p.Variants.Any(v => !v.IsDeleted));
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var q = filter.Search.Trim().ToLower();
+            noVariantProductsQuery = noVariantProductsQuery.Where(p => p.Name.ToLower().Contains(q));
+        }
+
+        var variantsCount = await baseQuery.CountAsync(cancellationToken);
+        var noVariantsCount = await noVariantProductsQuery.CountAsync(cancellationToken);
+        var totalCount = variantsCount + noVariantsCount;
+
+        var pageNumber = Math.Max(1, filter.PageNumber);
+        var pageSize = Math.Clamp(filter.PageSize, 1, 200);
+
+        // Fetch variants for this page
+        var variants = await baseQuery
+            .Include(v => v.Product).ThenInclude(p => p.Images)
+            .Include(v => v.VariantAttributes).ThenInclude(va => va.AttributeValue)
+            .OrderBy(v => v.Product.Name)
+            .ThenBy(v => v.Sku)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        var variantIds = variants.Select(v => v.Id).ToList();
+
+        var stockItems = await _context.StockItems
+            .AsNoTracking()
+            .Where(s => s.WarehouseId == targetWarehouse.Id && variantIds.Contains(s.ProductVariantId) && !s.IsDeleted)
+            .ToDictionaryAsync(s => s.ProductVariantId, cancellationToken);
+
+        var resultList = new List<AdminStockItemDto>();
+
+        foreach (var v in variants)
+        {
+            stockItems.TryGetValue(v.Id, out var stock);
+
+            var onHand = stock?.QuantityOnHand ?? 0;
+            var reserved = stock?.QuantityReserved ?? 0;
+            var available = onHand - reserved;
+            var reorderPoint = stock?.ReorderPoint ?? 0;
+            var allowNegative = stock?.AllowNegativeStock ?? false;
+            var stockItemId = stock?.Id ?? Guid.Empty;
+
+            var variantName = v.VariantAttributes.Count > 0
+                ? string.Join(" / ", v.VariantAttributes.Select(va => va.AttributeValue.Value))
+                : "تک‌محصول (اصلی)";
+
+            var mainImageUrl = v.Product.Images.FirstOrDefault(i => i.IsMain)?.Url
+                ?? v.Product.Images.OrderBy(i => i.DisplayOrder).FirstOrDefault()?.Url;
+
+            string stockStatus;
+            if (available <= 0)
+            {
+                stockStatus = "OutOfStock";
+            }
+            else if (available <= (reorderPoint > 0 ? reorderPoint : 5))
+            {
+                stockStatus = "LowStock";
+            }
+            else
+            {
+                stockStatus = "InStock";
+            }
+
+            resultList.Add(new AdminStockItemDto(
+                stockItemId,
+                v.Id,
+                v.ProductId,
+                v.Product.Name,
+                variantName,
+                v.Sku,
+                targetWarehouse.Id,
+                targetWarehouse.Name,
+                mainImageUrl,
+                onHand,
+                reserved,
+                available,
+                reorderPoint,
+                allowNegative,
+                stockStatus));
+        }
+
+        // If there are products without variants and remaining slots in page
+        if (noVariantsCount > 0 && resultList.Count < pageSize)
+        {
+            var remainingSlots = pageSize - resultList.Count;
+            var skipNoVariants = Math.Max(0, (pageNumber - 1) * pageSize - variantsCount);
+
+            var noVariantProducts = await noVariantProductsQuery
+                .Include(p => p.Images)
+                .OrderBy(p => p.Name)
+                .Skip(skipNoVariants)
+                .Take(remainingSlots)
+                .ToListAsync(cancellationToken);
+
+            foreach (var p in noVariantProducts)
+            {
+                var mainImageUrl = p.Images.FirstOrDefault(i => i.IsMain)?.Url
+                    ?? p.Images.OrderBy(i => i.DisplayOrder).FirstOrDefault()?.Url;
+
+                resultList.Add(new AdminStockItemDto(
+                    Guid.Empty,
+                    Guid.Empty,
+                    p.Id,
+                    p.Name,
+                    "فاقد تنوع (نیازمند تعریف تنوع)",
+                    "---",
+                    targetWarehouse.Id,
+                    targetWarehouse.Name,
+                    mainImageUrl,
+                    0,
+                    0,
+                    0,
+                    0,
+                    false,
+                    "NoVariant"));
+            }
+        }
+
+        var pagedList = new PagedList<AdminStockItemDto>(resultList, totalCount, pageNumber, pageSize);
+        return Result<PagedList<AdminStockItemDto>>.Success(pagedList);
+    }
+
+    public async Task<Result<int>> EnsureAllVariantsHaveStockItemAsync(Guid? warehouseId = null, CancellationToken cancellationToken = default)
+    {
+        var targetWarehouse = await ResolveWarehouseAsync(warehouseId, cancellationToken);
+        if (targetWarehouse is null)
+        {
+            return Error.NotFound("Warehouse.NotFound", "No warehouse found to link stock items.");
+        }
+
+        var activeVariants = await _context.ProductVariants
+            .Where(v => !v.IsDeleted && !v.Product.IsDeleted)
+            .Select(v => new { v.Id, v.Sku })
+            .ToListAsync(cancellationToken);
+
+        var existingVariantIdsInWarehouse = await _context.StockItems
+            .Where(s => s.WarehouseId == targetWarehouse.Id && !s.IsDeleted)
+            .Select(s => s.ProductVariantId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var missingVariants = activeVariants
+            .Where(v => !existingVariantIdsInWarehouse.Contains(v.Id))
+            .ToList();
+
+        if (missingVariants.Count == 0)
+        {
+            return Result<int>.Success(0);
+        }
+
+        var newItems = new List<StockItem>();
+        foreach (var variant in missingVariants)
+        {
+            var item = StockItem.Create(
+                productVariantId: variant.Id,
+                warehouseId: targetWarehouse.Id,
+                sku: variant.Sku,
+                initialQuantityOnHand: 0,
+                reorderPoint: 0,
+                allowNegativeStock: false);
+
+            newItems.Add(item);
+        }
+
+        _context.StockItems.AddRange(newItems);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Result<int>.Success(newItems.Count);
+    }
+
     public async Task<Result<StockSummaryDto>> GetStockSummaryAsync(Guid productVariantId, CancellationToken cancellationToken = default)
     {
         var variant = await _context.ProductVariants.AsNoTracking().FirstOrDefaultAsync(v => v.Id == productVariantId, cancellationToken);
@@ -257,9 +455,29 @@ public class InventoryService : IInventoryService
             return Error.NotFound("Stock.ItemNotFound", $"Stock item with id '{stockItemId}' was not found.");
         }
 
-        var quantityDiff = request.NewQuantityOnHand - stockItem.QuantityOnHand;
+        int targetQuantity;
+        if (request.QuantityDelta.HasValue)
+        {
+            targetQuantity = stockItem.QuantityOnHand + request.QuantityDelta.Value;
+        }
+        else if (request.NewQuantityOnHand.HasValue)
+        {
+            targetQuantity = request.NewQuantityOnHand.Value;
+        }
+        else
+        {
+            return Error.Validation("Stock.InvalidAdjustment", "Either new quantity on hand or quantity delta must be provided.");
+        }
 
-        stockItem.AdjustQuantity(request.NewQuantityOnHand);
+        var allowNegative = request.AllowNegative || stockItem.AllowNegativeStock;
+        if (!allowNegative && targetQuantity < 0)
+        {
+            return Error.Validation("Stock.Insufficient", "Quantity on hand cannot be less than zero.");
+        }
+
+        var quantityDiff = targetQuantity - stockItem.QuantityOnHand;
+
+        stockItem.AdjustQuantity(targetQuantity);
 
         // Record in ledger
         var ledgerEntry = StockLedgerEntry.Create(
@@ -273,7 +491,7 @@ public class InventoryService : IInventoryService
             quantityReservedAfter: stockItem.QuantityReserved,
             referenceType: "ManualAdjustment",
             referenceId: null,
-            reason: request.Reason,
+            reason: string.IsNullOrWhiteSpace(request.Reason) ? "Manual stock adjustment" : request.Reason,
             userId: _currentUserService.UserId?.ToString());
 
         _context.StockLedgerEntries.Add(ledgerEntry);
@@ -732,20 +950,32 @@ public class InventoryService : IInventoryService
     {
         if (warehouseId.HasValue)
         {
-            var wh = await _context.Warehouses.FirstOrDefaultAsync(w => w.Id == warehouseId.Value && w.IsActive, cancellationToken);
+            var wh = await _context.Warehouses.FirstOrDefaultAsync(w => w.Id == warehouseId.Value && w.IsActive && !w.IsDeleted, cancellationToken);
             if (wh is not null) return wh;
         }
 
-        // Default warehouse
-        var defaultWh = await _context.Warehouses.FirstOrDefaultAsync(w => w.IsDefault && w.IsActive, cancellationToken);
+        // 1. Default active warehouse
+        var defaultWh = await _context.Warehouses.FirstOrDefaultAsync(w => w.IsDefault && w.IsActive && !w.IsDeleted, cancellationToken);
         if (defaultWh is not null) return defaultWh;
 
-        // First active warehouse
-        var activeWh = await _context.Warehouses.FirstOrDefaultAsync(w => w.IsActive, cancellationToken);
+        // 2. Any active warehouse
+        var activeWh = await _context.Warehouses.FirstOrDefaultAsync(w => w.IsActive && !w.IsDeleted, cancellationToken);
         if (activeWh is not null) return activeWh;
 
-        // Auto-seed initial central warehouse if none exists
-        var initialWh = Warehouse.Create("WH-MAIN", "Central Warehouse", "Main Fulfillment Center", isDefault: true);
+        // 3. Central warehouse by code if exists
+        var centralWh = await _context.Warehouses.FirstOrDefaultAsync(w => w.Code == "WH-CENTRAL-01" && !w.IsDeleted, cancellationToken);
+        if (centralWh is not null)
+        {
+            if (!centralWh.IsActive || !centralWh.IsDefault)
+            {
+                centralWh.Update(centralWh.Code, centralWh.Name, centralWh.Address, isDefault: true, isActive: true);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            return centralWh;
+        }
+
+        // 4. Auto-seed initial central warehouse idempotently if none exists
+        var initialWh = Warehouse.Create("WH-CENTRAL-01", "انبار مرکزی سوپرمارکت تازهچین", "تهران، میدان آزادی، بلوار شهید لشگری، مجتمع ترابری تازهچین", isDefault: true);
         _context.Warehouses.Add(initialWh);
         await _context.SaveChangesAsync(cancellationToken);
         return initialWh;

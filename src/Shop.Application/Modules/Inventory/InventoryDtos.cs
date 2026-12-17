@@ -37,6 +37,29 @@ public record StockItemDto(
     int ReorderPoint,
     bool AllowNegativeStock);
 
+public record AdminStockItemDto(
+    Guid Id,
+    Guid ProductVariantId,
+    Guid ProductId,
+    string ProductName,
+    string? VariantName,
+    string Sku,
+    Guid WarehouseId,
+    string WarehouseName,
+    string? MainImageUrl,
+    int QuantityOnHand,
+    int QuantityReserved,
+    int QuantityAvailable,
+    int ReorderPoint,
+    bool AllowNegativeStock,
+    string StockStatus);
+
+public record AdminStockQueryFilter(
+    string? Search = null,
+    Guid? WarehouseId = null,
+    int PageNumber = 1,
+    int PageSize = 50);
+
 public record StockSummaryDto(
     Guid ProductVariantId,
     string Sku,
@@ -46,8 +69,10 @@ public record StockSummaryDto(
     IReadOnlyList<StockItemDto> Warehouses);
 
 public record StockAdjustmentRequestDto(
-    int NewQuantityOnHand,
-    string Reason);
+    int? NewQuantityOnHand = null,
+    string Reason = "",
+    int? QuantityDelta = null,
+    bool AllowNegative = false);
 
 public record StockReceiveRequestDto(
     int Quantity,

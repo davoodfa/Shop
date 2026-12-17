@@ -55,7 +55,7 @@ foreach ($c in $categories) {
   <circle cx="300" cy="180" r="100" fill="white" fill-opacity="0.15" />
   <text x="300" y="195" font-size="80" text-anchor="middle" dominant-baseline="middle" filter="url(#shadow)">$($c.Icon)</text>
   <rect x="100" y="290" width="400" height="60" rx="16" fill="white" fill-opacity="0.95" />
-  <text x="300" y="328" font-family="Vazirmatn, Tahoma, sans-serif" font-size="26" font-weight="bold" fill="#1e293b" text-anchor="middle" direction="rtl">$($c.Title)</text>
+  <text x="300" y="328" font-family="Estedad, Tahoma, sans-serif" font-size="26" font-weight="bold" fill="#1e293b" text-anchor="middle" direction="rtl">$($c.Title)</text>
 </svg>
 "@
     Save-Svg "categories/$($c.Slug).svg" $svg
@@ -81,8 +81,8 @@ foreach ($b in $brands) {
   <rect width="400" height="200" rx="16" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2" />
   <circle cx="80" cy="100" r="45" fill="$($b.Color)" fill-opacity="0.1" />
   <circle cx="80" cy="100" r="30" fill="$($b.Color)" />
-  <text x="80" y="108" font-family="Vazirmatn, Tahoma, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">★</text>
-  <text x="150" y="95" font-family="Vazirmatn, Tahoma, sans-serif" font-size="30" font-weight="900" fill="#0f172a" direction="rtl">$($b.Name)</text>
+  <text x="80" y="108" font-family="Estedad, Tahoma, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">★</text>
+  <text x="150" y="95" font-family="Estedad, Tahoma, sans-serif" font-size="30" font-weight="900" fill="#0f172a" direction="rtl">$($b.Name)</text>
   <text x="150" y="130" font-family="sans-serif" font-size="14" font-weight="500" fill="#64748b">$($b.En)</text>
 </svg>
 "@
@@ -110,11 +110,11 @@ foreach ($bn in $banners) {
   <circle cx="1050" cy="225" r="160" fill="white" fill-opacity="0.1" />
   <text x="1050" y="260" font-size="130" text-anchor="middle">$($bn.Icon)</text>
   <rect x="80" y="80" width="180" height="38" rx="19" fill="white" fill-opacity="0.2" />
-  <text x="170" y="104" font-family="Vazirmatn, Tahoma, sans-serif" font-size="15" font-weight="bold" fill="white" text-anchor="middle">سوپرمارکت تازهچین</text>
-  <text x="80" y="190" font-family="Vazirmatn, Tahoma, sans-serif" font-size="44" font-weight="900" fill="white" direction="rtl">$($bn.Title)</text>
-  <text x="80" y="250" font-family="Vazirmatn, Tahoma, sans-serif" font-size="22" font-weight="400" fill="#f0fdf4" direction="rtl">$($bn.Subtitle)</text>
+  <text x="170" y="104" font-family="Estedad, Tahoma, sans-serif" font-size="15" font-weight="bold" fill="white" text-anchor="middle">سوپرمارکت تازهچین</text>
+  <text x="80" y="190" font-family="Estedad, Tahoma, sans-serif" font-size="44" font-weight="900" fill="white" direction="rtl">$($bn.Title)</text>
+  <text x="80" y="250" font-family="Estedad, Tahoma, sans-serif" font-size="22" font-weight="400" fill="#f0fdf4" direction="rtl">$($bn.Subtitle)</text>
   <rect x="80" y="310" width="200" height="54" rx="16" fill="white" />
-  <text x="180" y="344" font-family="Vazirmatn, Tahoma, sans-serif" font-size="18" font-weight="bold" fill="$($bn.Color1)" text-anchor="middle">مشاهده محصولات</text>
+  <text x="180" y="344" font-family="Estedad, Tahoma, sans-serif" font-size="18" font-weight="bold" fill="$($bn.Color1)" text-anchor="middle">مشاهده محصولات</text>
 </svg>
 "@
     Save-Svg "banners/$($bn.Slug).svg" $svg

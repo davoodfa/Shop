@@ -15,13 +15,16 @@ public class AdminAttributesController : ApiController
 {
     private readonly IAttributeService _attributeService;
     private readonly IValidator<CreateAttributeRequestDto> _createValidator;
+    private readonly IValidator<UpdateAttributeRequestDto> _updateValidator;
 
     public AdminAttributesController(
         IAttributeService attributeService,
-        IValidator<CreateAttributeRequestDto> createValidator)
+        IValidator<CreateAttributeRequestDto> createValidator,
+        IValidator<UpdateAttributeRequestDto> updateValidator)
     {
         _attributeService = attributeService;
         _createValidator = createValidator;
+        _updateValidator = updateValidator;
     }
 
     [HttpGet]
@@ -58,6 +61,25 @@ public class AdminAttributesController : ApiController
         }
 
         var result = await _attributeService.CreateAttributeAsync(request, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpPut("{id:guid}")]
+    [HasPermission(Permissions.Catalog.Manage)]
+    [ProducesResponseType(typeof(ApiResponse<ProductAttributeDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Update(Guid id, [FromBody] UpdateAttributeRequestDto request, CancellationToken cancellationToken)
+    {
+        var validation = await _updateValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            var firstError = validation.Errors[0];
+            return HandleResult(Result.Failure(Error.Validation(firstError.PropertyName, firstError.ErrorMessage)));
+        }
+
+        var result = await _attributeService.UpdateAttributeAsync(id, request, cancellationToken);
         return HandleResult(result);
     }
 

@@ -1,5 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace Shop.Domain.Modules.Payments;
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PaymentStatus
 {
     Pending = 1,
@@ -11,6 +14,7 @@ public enum PaymentStatus
     Refunded = 7
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PaymentTransactionType
 {
     Initiation = 1,
@@ -21,6 +25,7 @@ public enum PaymentTransactionType
     Void = 6
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PaymentTransactionStatus
 {
     Success = 1,

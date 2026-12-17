@@ -28,6 +28,7 @@ interface ProductReviewsSummary {
 }
 
 const route = useRoute()
+const { currencyUnit, storeName, settings } = useStoreSettings()
 const slug = computed(() => route.params.slug as string)
 const api = useApi()
 const cartStore = useCartStore()
@@ -51,11 +52,20 @@ const quantity = ref(1)
 const isAddingToCart = ref(false)
 const addSuccessMessage = ref(false)
 
+const formatImgUrl = (url: string | undefined) => {
+  if (!url) return '/images/placeholder.svg'
+  let clean = url
+  if (clean.endsWith('.svg') && !clean.includes('/brands/')) {
+    clean = clean.replace(/\.svg$/, '.webp')
+  }
+  return clean.startsWith('http') ? clean : `${config.public.apiBaseUrl}${clean}`
+}
+
 if (product.value) {
   const p = product.value
   selectedVariant.value = p.variants?.find((v) => v.isAvailable) || p.variants?.[0] || null
   const mainImg = p.images?.find((img) => img.isMain)?.imageUrl || p.images?.[0]?.imageUrl
-  activeImageUrl.value = mainImg ? (mainImg.startsWith('http') ? mainImg : `${config.public.apiBaseUrl}${mainImg}`) : '/images/placeholder.svg'
+  activeImageUrl.value = formatImgUrl(mainImg)
 
   // Set Rich SEO with Product Schema & Breadcrumbs
   const primaryCat = p.categories?.find((c) => c.isPrimary) || p.categories?.[0]
@@ -190,10 +200,10 @@ const handleSubmitReview = async () => {
           <button
             v-for="img in product.images"
             :key="img.id"
-            @click="activeImageUrl = img.imageUrl.startsWith('http') ? img.imageUrl : `${config.public.apiBaseUrl}${img.imageUrl}`"
-            class="w-16 h-16 rounded-xl border border-slate-200 overflow-hidden flex-shrink-0 p-1 hover:border-blue-500 transition"
+            @click="activeImageUrl = formatImgUrl(img.imageUrl)"
+            class="w-16 h-16 rounded-xl border border-slate-200 overflow-hidden flex-shrink-0 p-1 hover:border-emerald-500 transition"
           >
-            <img :src="img.imageUrl.startsWith('http') ? img.imageUrl : `${config.public.apiBaseUrl}${img.imageUrl}`" :alt="product.name" class="w-full h-full object-contain" />
+            <img :src="formatImgUrl(img.imageUrl)" :alt="product.name" class="w-full h-full object-contain" />
           </button>
         </div>
       </div>
@@ -203,27 +213,35 @@ const handleSubmitReview = async () => {
         <div class="space-y-4">
           <!-- Brand & Badges -->
           <div class="flex items-center justify-between">
-            <span v-if="product.brandName" class="text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-full">
+            <span v-if="product.brandName" class="text-xs font-bold text-primary-700 bg-primary-50 px-3 py-1 rounded-full">
               {{ product.brandName }}
             </span>
-            <span v-if="product.isFeatured" class="text-xs font-bold text-amber-600 bg-amber-50 px-3 py-1 rounded-full">
-              پیشنهاد ویژه
+            <span v-if="product.isFeatured" class="text-xs font-bold text-accent-700 bg-accent-50 px-3 py-1 rounded-full">
+              پیشنهاد شگفت‌انگیز {{ storeName }}
             </span>
           </div>
 
           <!-- Product Title -->
-          <h1 class="text-xl sm:text-2xl font-black text-slate-800 leading-snug">
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
             {{ product.name }}
           </h1>
 
           <!-- Short Description -->
-          <p v-if="product.shortDescription" class="text-sm text-slate-500 leading-relaxed">
+          <p v-if="product.shortDescription" class="text-sm text-slate-600 leading-relaxed font-normal">
             {{ product.shortDescription }}
           </p>
 
+          <!-- Grocery Delivery Highlight -->
+          <div class="flex items-center gap-2 p-3 bg-primary-50/70 border border-primary-200/60 rounded-2xl text-xs text-primary-900 font-medium">
+            <svg class="w-5 h-5 text-primary-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span>{{ settings.productDeliveryText || 'ارسال اکسپرس زیر ۲ ساعت با حفظ کامل زنجیره سرمایش و تازگی کالا' }}</span>
+          </div>
+
           <!-- Variants Selection -->
           <div v-if="product.variants && product.variants.length > 1" class="space-y-3 pt-4 border-t border-slate-100">
-            <label class="text-xs font-bold text-slate-700">انتخاب تنوع محصول:</label>
+            <label class="text-xs font-medium text-slate-700">انتخاب تنوع محصول:</label>
             <div class="flex flex-wrap gap-2">
               <button
                 v-for="variant in product.variants"
@@ -231,7 +249,7 @@ const handleSubmitReview = async () => {
                 @click="selectedVariant = variant"
                 :class="[
                   selectedVariant?.id === variant.id
-                    ? 'border-blue-600 bg-blue-50 text-blue-700 font-bold'
+                    ? 'border-primary-600 bg-primary-50 text-primary-700 font-bold'
                     : 'border-slate-200 text-slate-700 hover:border-slate-300',
                   !variant.isAvailable ? 'opacity-40 line-through' : ''
                 ]"
@@ -244,23 +262,23 @@ const handleSubmitReview = async () => {
         </div>
 
         <!-- Pricing & Add to Cart -->
-        <div class="p-5 bg-slate-50 rounded-2xl border border-slate-100 space-y-4 mt-6">
+        <div class="p-5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-4 mt-6">
           <div class="flex items-baseline justify-between">
             <div class="space-y-1">
               <div v-if="comparePrice && comparePrice > currentPrice" class="text-xs text-slate-400 line-through">
-                {{ formatPrice(comparePrice) }} تومان
+                {{ formatPrice(comparePrice) }} {{ currencyUnit }}
               </div>
-              <div class="text-xl sm:text-2xl font-black text-blue-600">
-                {{ formatPrice(currentPrice) }} <span class="text-xs font-normal text-slate-500">تومان</span>
+              <div class="text-xl sm:text-2xl font-bold text-slate-900 font-price">
+                {{ formatPrice(currentPrice) }} <span class="text-xs font-normal text-slate-500">{{ currencyUnit }}</span>
               </div>
             </div>
 
             <!-- Stock status -->
             <div>
-              <span v-if="product.isAvailable" class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
-                آماده ارسال
+              <span v-if="product.isAvailable" class="text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full">
+                ✓ موجود در انبار مرکزی
               </span>
-              <span v-else class="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-full">
+              <span v-else class="text-xs font-bold text-rose-700 bg-rose-100 px-3 py-1 rounded-full">
                 ناموجود
               </span>
             </div>
@@ -269,10 +287,10 @@ const handleSubmitReview = async () => {
           <!-- Quantity & Action -->
           <div class="flex items-center gap-3 pt-2">
             <!-- Counter -->
-            <div class="flex items-center border border-slate-200 rounded-xl bg-white overflow-hidden">
+            <div class="flex items-center border border-slate-200 rounded-xl bg-white overflow-hidden shadow-sm">
               <button
                 @click="quantity > 1 ? quantity-- : null"
-                class="px-3.5 py-2 text-slate-600 hover:bg-slate-100 transition"
+                class="px-3.5 py-2 text-slate-600 hover:bg-slate-100 transition font-bold"
                 aria-label="کاهش تعداد"
               >
                 -
@@ -280,7 +298,7 @@ const handleSubmitReview = async () => {
               <span class="px-3 py-2 text-xs font-bold text-slate-800">{{ quantity }}</span>
               <button
                 @click="quantity++"
-                class="px-3.5 py-2 text-slate-600 hover:bg-slate-100 transition"
+                class="px-3.5 py-2 text-slate-600 hover:bg-slate-100 transition font-bold"
                 aria-label="افزایش تعداد"
               >
                 +
@@ -291,7 +309,7 @@ const handleSubmitReview = async () => {
             <button
               @click="handleAddToCart"
               :disabled="!product.isAvailable || isAddingToCart"
-              class="flex-1 py-3 px-6 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-extrabold text-sm rounded-xl shadow-lg shadow-blue-500/20 transition flex items-center justify-center gap-2"
+              class="flex-1 py-3 px-6 bg-primary-600 hover:bg-primary-500 disabled:bg-slate-300 text-white font-semibold text-sm rounded-xl shadow-lg shadow-primary-600/20 transition flex items-center justify-center gap-2"
             >
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -316,7 +334,7 @@ const handleSubmitReview = async () => {
     <div class="bg-white rounded-3xl border border-slate-100 p-6 sm:p-10 shadow-sm space-y-8">
       <!-- Full Description -->
       <div v-if="product.fullDescription">
-        <h2 class="text-lg font-extrabold text-slate-800 mb-4 pb-2 border-b border-slate-100">
+        <h2 class="text-lg font-bold text-slate-800 mb-4 pb-2 border-b border-slate-100">
           نقد و بررسی تخصصی کالا
         </h2>
         <div class="text-sm text-slate-600 leading-relaxed space-y-3 prose max-w-none">
@@ -326,7 +344,7 @@ const handleSubmitReview = async () => {
 
       <!-- Specifications Table -->
       <div v-if="product.specifications && product.specifications.length > 0">
-        <h2 class="text-lg font-extrabold text-slate-800 mb-4 pb-2 border-b border-slate-100">
+        <h2 class="text-lg font-bold text-slate-800 mb-4 pb-2 border-b border-slate-100">
           مشخصات فنی
         </h2>
 
@@ -356,8 +374,8 @@ const handleSubmitReview = async () => {
     <div class="bg-white rounded-3xl border border-slate-100 p-6 sm:p-10 shadow-sm space-y-8">
       <div class="flex items-center justify-between pb-4 border-b border-slate-100">
         <div>
-          <h2 class="text-lg font-extrabold text-slate-800">دیدگاه‌ها و امتیاز کاربران</h2>
-          <p class="text-xs text-slate-400 mt-1">نظرات خریداران واقعی کالا را بخوانید و تجربه خرید خود را به اشتراک بگذارید.</p>
+          <h2 class="text-lg font-bold text-slate-800">دیدگاه‌ها و امتیاز کاربران</h2>
+          <p class="text-xs text-slate-400 mt-1 font-normal">نظرات خریداران واقعی کالا را بخوانید و تجربه خرید خود را به اشتراک بگذارید.</p>
         </div>
         <div v-if="reviewsSummary" class="text-left">
           <div class="text-2xl font-black text-amber-500 flex items-center gap-1 justify-end">

@@ -40,6 +40,7 @@ public interface ICategoryService
     Task<Result<CategoryDto>> GetCategoryBySlugAsync(string slug, CancellationToken cancellationToken = default);
     Task<Result<CategoryDto>> CreateCategoryAsync(CreateCategoryRequestDto request, CancellationToken cancellationToken = default);
     Task<Result<CategoryDto>> UpdateCategoryAsync(Guid id, UpdateCategoryRequestDto request, CancellationToken cancellationToken = default);
+    Task<Result<CategoryDto>> SetCategoryImageAsync(Guid id, string? imageUrl, CancellationToken cancellationToken = default);
     Task<Result> DeleteCategoryAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
@@ -58,6 +59,7 @@ public interface IAttributeService
     Task<Result<IReadOnlyList<ProductAttributeDto>>> GetAllAttributesAsync(CancellationToken cancellationToken = default);
     Task<Result<ProductAttributeDto>> GetAttributeByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Result<ProductAttributeDto>> CreateAttributeAsync(CreateAttributeRequestDto request, CancellationToken cancellationToken = default);
+    Task<Result<ProductAttributeDto>> UpdateAttributeAsync(Guid id, UpdateAttributeRequestDto request, CancellationToken cancellationToken = default);
     Task<Result<AttributeValueDto>> AddAttributeValueAsync(Guid attributeId, string value, int displayOrder = 0, CancellationToken cancellationToken = default);
     Task<Result> DeleteAttributeValueAsync(Guid attributeId, Guid valueId, CancellationToken cancellationToken = default);
     Task<Result> DeleteAttributeAsync(Guid id, CancellationToken cancellationToken = default);

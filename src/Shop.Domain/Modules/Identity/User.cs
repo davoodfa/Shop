@@ -71,6 +71,30 @@ public class User : AggregateRoot<Guid>, IAuditableEntity, ISoftDeletable
         return user;
     }
 
+    public static User CreateCustomerFromPhone(string phoneNumber, string tempPasswordHash)
+    {
+        if (string.IsNullOrWhiteSpace(phoneNumber)) throw new ArgumentException("PhoneNumber is required.", nameof(phoneNumber));
+
+        var cleanPhone = phoneNumber.Trim();
+        var generatedEmail = $"{cleanPhone}@customer.shop.local";
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = generatedEmail,
+            NormalizedEmail = generatedEmail.ToUpperInvariant(),
+            PasswordHash = tempPasswordHash,
+            FirstName = "کاربر",
+            LastName = cleanPhone.Length >= 4 ? cleanPhone[^4..] : cleanPhone,
+            PhoneNumber = cleanPhone,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow,
+            SecurityStamp = Guid.NewGuid().ToString("N")
+        };
+
+        return user;
+    }
+
     public void UpdateProfile(string firstName, string lastName, string? phoneNumber)
     {
         FirstName = firstName.Trim();

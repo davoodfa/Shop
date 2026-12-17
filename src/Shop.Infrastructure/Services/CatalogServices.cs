@@ -194,6 +194,20 @@ public class CategoryService : ICategoryService
         return await GetCategoryByIdAsync(category.Id, cancellationToken);
     }
 
+    public async Task<Result<CategoryDto>> SetCategoryImageAsync(Guid id, string? imageUrl, CancellationToken cancellationToken = default)
+    {
+        var category = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (category is null)
+        {
+            return Error.NotFound("Category.NotFound", $"Category with id '{id}' was not found.");
+        }
+
+        category.SetImageUrl(imageUrl);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return await GetCategoryByIdAsync(id, cancellationToken);
+    }
+
     public async Task<Result> DeleteCategoryAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var category = await _context.Categories
@@ -376,11 +390,15 @@ public class AttributeService : IAttributeService
         var attributes = await _context.ProductAttributes
             .AsNoTracking()
             .Include(pa => pa.Values)
-            .OrderBy(pa => pa.Name)
+            .OrderBy(pa => pa.DisplayOrder)
+            .ThenBy(pa => pa.DisplayName)
             .Select(pa => new ProductAttributeDto(
                 pa.Id,
                 pa.Name,
                 pa.DisplayName,
+                pa.Group,
+                pa.UsageType,
+                pa.DisplayOrder,
                 pa.Values.OrderBy(v => v.DisplayOrder).Select(v => new AttributeValueDto(v.Id, v.Value, v.DisplayOrder)).ToList()))
             .ToListAsync(cancellationToken);
 
@@ -397,6 +415,9 @@ public class AttributeService : IAttributeService
                 pa.Id,
                 pa.Name,
                 pa.DisplayName,
+                pa.Group,
+                pa.UsageType,
+                pa.DisplayOrder,
                 pa.Values.OrderBy(v => v.DisplayOrder).Select(v => new AttributeValueDto(v.Id, v.Value, v.DisplayOrder)).ToList()))
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -416,7 +437,13 @@ public class AttributeService : IAttributeService
             return Error.Conflict("Attribute.DuplicateName", $"Attribute name '{request.Name}' already exists.");
         }
 
-        var attribute = ProductAttribute.Create(request.Name, request.DisplayName);
+        var attribute = ProductAttribute.Create(
+            request.Name,
+            request.DisplayName,
+            request.Group,
+            request.UsageType,
+            request.DisplayOrder);
+
         if (request.InitialValues is not null)
         {
             var order = 0;
@@ -429,6 +456,32 @@ public class AttributeService : IAttributeService
         _context.ProductAttributes.Add(attribute);
         await _context.SaveChangesAsync(cancellationToken);
 
+        return await GetAttributeByIdAsync(attribute.Id, cancellationToken);
+    }
+
+    public async Task<Result<ProductAttributeDto>> UpdateAttributeAsync(Guid id, UpdateAttributeRequestDto request, CancellationToken cancellationToken = default)
+    {
+        var attribute = await _context.ProductAttributes.FirstOrDefaultAsync(pa => pa.Id == id, cancellationToken);
+        if (attribute is null)
+        {
+            return Error.NotFound("Attribute.NotFound", $"Attribute with id '{id}' was not found.");
+        }
+
+        var normalizedName = request.Name.Trim().ToLower();
+        var duplicate = await _context.ProductAttributes.AnyAsync(pa => pa.Id != id && pa.Name.ToLower() == normalizedName, cancellationToken);
+        if (duplicate)
+        {
+            return Error.Conflict("Attribute.DuplicateName", $"Attribute name '{request.Name}' already exists.");
+        }
+
+        attribute.Update(
+            request.Name,
+            request.DisplayName,
+            request.Group,
+            request.UsageType,
+            request.DisplayOrder);
+
+        await _context.SaveChangesAsync(cancellationToken);
         return await GetAttributeByIdAsync(attribute.Id, cancellationToken);
     }
 
@@ -594,7 +647,9 @@ public class CatalogService : ICatalogService
                 p.Status,
                 p.IsFeatured,
                 p.Variants.Any(v => v.IsActive),
-                p.CreatedAtUtc))
+                p.CreatedAtUtc,
+                p.Variants.OrderByDescending(v => v.IsActive).ThenBy(v => v.Price).Select(v => v.Sku).FirstOrDefault(),
+                p.Variants.OrderByDescending(v => v.IsActive).ThenBy(v => v.Price).Select(v => (Guid?)v.Id).FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
         return Result<PagedList<ProductSummaryDto>>.Success(new PagedList<ProductSummaryDto>(items, totalCount, pageNumber, pageSize));
@@ -700,11 +755,18 @@ public class CatalogService : ICatalogService
                 var v2 = variants.Count > 1 ? variants[1] : null;
                 var v3 = variants.Count > 2 ? variants[2] : null;
 
+                var trimmed = filter.Search.Trim();
                 query = query.Where(p =>
                     p.Name.Contains(v1) ||
                     p.Slug.Contains(v1) ||
+                    p.Variants.Any(v => v.Sku.Contains(trimmed)) ||
                     (v2 != null && (p.Name.Contains(v2) || p.Slug.Contains(v2))) ||
                     (v3 != null && (p.Name.Contains(v3) || p.Slug.Contains(v3))));
+            }
+            else
+            {
+                var trimmed = filter.Search.Trim();
+                query = query.Where(p => p.Variants.Any(v => v.Sku.Contains(trimmed)));
             }
         }
 
@@ -723,7 +785,28 @@ public class CatalogService : ICatalogService
             query = query.Where(p => p.Status == filter.Status.Value);
         }
 
-        query = query.OrderByDescending(p => p.CreatedAtUtc);
+        if (filter.InStock.HasValue)
+        {
+            query = filter.InStock.Value
+                ? query.Where(p => p.Variants.Any(v => v.IsActive))
+                : query.Where(p => !p.Variants.Any(v => v.IsActive));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.SortBy))
+        {
+            query = filter.SortBy switch
+            {
+                "price_asc" => query.OrderBy(p => p.BasePrice),
+                "price_desc" => query.OrderByDescending(p => p.BasePrice),
+                "name" => query.OrderBy(p => p.Name),
+                "oldest" => query.OrderBy(p => p.CreatedAtUtc),
+                _ => query.OrderByDescending(p => p.CreatedAtUtc)
+            };
+        }
+        else
+        {
+            query = query.OrderByDescending(p => p.CreatedAtUtc);
+        }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var pageNumber = Math.Max(1, filter.PageNumber);
@@ -745,7 +828,8 @@ public class CatalogService : ICatalogService
                 p.Status,
                 p.IsFeatured,
                 p.Variants.Any(v => v.IsActive),
-                p.CreatedAtUtc))
+                p.CreatedAtUtc,
+                p.Variants.OrderBy(v => v.Price).Select(v => v.Sku).FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
         return Result<PagedList<ProductSummaryDto>>.Success(new PagedList<ProductSummaryDto>(items, totalCount, pageNumber, pageSize));
@@ -855,7 +939,21 @@ public class CatalogService : ICatalogService
 
         if (request.CategoryIds is not null)
         {
-            var categoryTuples = request.CategoryIds.Distinct().Select(cid => (cid, request.PrimaryCategoryId == cid));
+            var distinctCategoryIds = request.CategoryIds.Distinct().ToList();
+
+            var softDeletedCategories = await _context.ProductCategories
+                .IgnoreQueryFilters()
+                .Where(pc => pc.ProductId == id && pc.IsDeleted && distinctCategoryIds.Contains(pc.CategoryId))
+                .ToListAsync(cancellationToken);
+
+            foreach (var pc in softDeletedCategories)
+            {
+                pc.IsDeleted = false;
+                pc.DeletedAtUtc = null;
+                pc.DeletedBy = null;
+            }
+
+            var categoryTuples = distinctCategoryIds.Select(cid => (cid, request.PrimaryCategoryId == cid));
             product.SyncCategories(categoryTuples);
         }
 
@@ -865,10 +963,29 @@ public class CatalogService : ICatalogService
 
     public async Task<Result> DeleteProductAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+        var product = await _context.Products
+            .Include(p => p.Variants)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (product is null)
         {
             return Error.NotFound("Product.NotFound", $"Product with id '{id}' was not found.");
+        }
+
+        var variantIds = product.Variants.Select(v => v.Id).ToList();
+        if (variantIds.Count > 0)
+        {
+            var staleCartItems = await _context.CartItems
+                .Where(ci => variantIds.Contains(ci.ProductVariantId))
+                .ToListAsync(cancellationToken);
+            if (staleCartItems.Count > 0)
+            {
+                _context.CartItems.RemoveRange(staleCartItems);
+            }
+
+            foreach (var variant in product.Variants)
+            {
+                _context.ProductVariants.Remove(variant);
+            }
         }
 
         _context.Products.Remove(product);
@@ -914,15 +1031,40 @@ public class CatalogService : ICatalogService
             request.CostPrice,
             request.WeightKg);
 
-        if (request.AttributeValueIds is not null)
+        if (request.AttributeValueIds is not null && request.AttributeValueIds.Count > 0)
         {
-            foreach (var attrValId in request.AttributeValueIds)
+            var validationError = await ValidateVariantAttributeValuesAsync(request.AttributeValueIds, cancellationToken);
+            if (validationError is not null)
+            {
+                return validationError;
+            }
+
+            foreach (var attrValId in request.AttributeValueIds.Distinct())
             {
                 variant.AddAttributeValue(attrValId);
             }
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Automatically link initial stock item in default warehouse if present
+        var defaultWh = await _context.Warehouses.FirstOrDefaultAsync(w => w.IsDefault && w.IsActive && !w.IsDeleted, cancellationToken)
+            ?? await _context.Warehouses.FirstOrDefaultAsync(w => w.IsActive && !w.IsDeleted, cancellationToken);
+        if (defaultWh is not null)
+        {
+            var hasStock = await _context.StockItems.AnyAsync(s => s.ProductVariantId == variant.Id && s.WarehouseId == defaultWh.Id, cancellationToken);
+            if (!hasStock)
+            {
+                var stockItem = Domain.Modules.Inventory.StockItem.Create(
+                    productVariantId: variant.Id,
+                    warehouseId: defaultWh.Id,
+                    sku: variant.Sku,
+                    initialQuantityOnHand: 0,
+                    reorderPoint: 0);
+                _context.StockItems.Add(stockItem);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+        }
 
         // Fetch saved variant with nav properties
         var savedVariant = await _context.ProductVariants
@@ -962,7 +1104,30 @@ public class CatalogService : ICatalogService
 
         if (request.AttributeValueIds is not null)
         {
-            variant.SyncAttributes(request.AttributeValueIds);
+            var distinctAttributeValueIds = request.AttributeValueIds.Distinct().ToList();
+
+            if (distinctAttributeValueIds.Count > 0)
+            {
+                var validationError = await ValidateVariantAttributeValuesAsync(distinctAttributeValueIds, cancellationToken);
+                if (validationError is not null)
+                {
+                    return validationError;
+                }
+
+                var softDeletedVariantAttrs = await _context.ProductVariantAttributeValues
+                    .IgnoreQueryFilters()
+                    .Where(va => va.ProductVariantId == variantId && va.IsDeleted && distinctAttributeValueIds.Contains(va.AttributeValueId))
+                    .ToListAsync(cancellationToken);
+
+                foreach (var va in softDeletedVariantAttrs)
+                {
+                    va.IsDeleted = false;
+                    va.DeletedAtUtc = null;
+                    va.DeletedBy = null;
+                }
+            }
+
+            variant.SyncAttributes(distinctAttributeValueIds);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -984,6 +1149,14 @@ public class CatalogService : ICatalogService
         if (product is null)
         {
             return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
+        }
+
+        var staleCartItems = await _context.CartItems
+            .Where(ci => ci.ProductVariantId == variantId)
+            .ToListAsync(cancellationToken);
+        if (staleCartItems.Count > 0)
+        {
+            _context.CartItems.RemoveRange(staleCartItems);
         }
 
         product.RemoveVariant(variantId);
@@ -1059,11 +1232,67 @@ public class CatalogService : ICatalogService
             return Error.NotFound("Product.NotFound", $"Product with id '{productId}' was not found.");
         }
 
-        var specs = specifications.Select(s => (s.Group, s.Name, s.Value, s.DisplayOrder));
-        product.SyncSpecifications(specs);
+        var valueIds = specifications.Select(s => s.AttributeValueId).Distinct().ToList();
+        var attrValues = await _context.AttributeValues
+            .AsNoTracking()
+            .Include(av => av.Attribute)
+            .Where(av => valueIds.Contains(av.Id))
+            .ToDictionaryAsync(av => av.Id, cancellationToken);
+
+        var resolvedSpecs = new List<(Guid AttributeId, Guid AttributeValueId, string Group, string Name, string Value, int DisplayOrder)>();
+        foreach (var item in specifications)
+        {
+            if (!attrValues.TryGetValue(item.AttributeValueId, out var attrValue))
+            {
+                return Error.Validation("Specifications.InvalidValue", $"Attribute value '{item.AttributeValueId}' was not found.");
+            }
+
+            if (item.AttributeId != Guid.Empty && attrValue.AttributeId != item.AttributeId)
+            {
+                return Error.Validation("Specifications.AttributeMismatch", $"Attribute value '{item.AttributeValueId}' does not belong to attribute '{item.AttributeId}'.");
+            }
+
+            if (attrValue.Attribute.UsageType == AttributeUsageType.Variant)
+            {
+                return Error.Validation("Specifications.InvalidUsageType", $"Attribute '{attrValue.Attribute.DisplayName}' is configured only for variants.");
+            }
+
+            resolvedSpecs.Add((
+                attrValue.AttributeId,
+                attrValue.Id,
+                attrValue.Attribute.Group,
+                attrValue.Attribute.DisplayName,
+                attrValue.Value,
+                item.DisplayOrder));
+        }
+
+        product.SyncSpecifications(resolvedSpecs);
 
         await _context.SaveChangesAsync(cancellationToken);
         return Result.Success();
+    }
+
+    private async Task<Error?> ValidateVariantAttributeValuesAsync(IEnumerable<Guid> attributeValueIds, CancellationToken cancellationToken)
+    {
+        var ids = attributeValueIds.Distinct().ToList();
+        var values = await _context.AttributeValues
+            .AsNoTracking()
+            .Include(av => av.Attribute)
+            .Where(av => ids.Contains(av.Id))
+            .ToListAsync(cancellationToken);
+
+        if (values.Count != ids.Count)
+        {
+            return Error.Validation("Variant.InvalidAttributeValue", "One or more selected attribute values do not exist.");
+        }
+
+        var specOnly = values.FirstOrDefault(v => v.Attribute.UsageType == AttributeUsageType.Specification);
+        if (specOnly is not null)
+        {
+            return Error.Validation("Variant.InvalidUsageType", $"Attribute '{specOnly.Attribute.DisplayName}' is configured only for specifications.");
+        }
+
+        return null;
     }
 
     #region Helper Methods
@@ -1112,11 +1341,13 @@ public class CatalogService : ICatalogService
             product.MetaTitle,
             product.MetaDescription,
             product.MetaKeywords,
-            product.ProductCategories.Select(pc => new ProductCategoryDto(
-                pc.CategoryId,
-                pc.Category.Name,
-                pc.Category.Slug,
-                pc.IsPrimary)).ToList(),
+            product.ProductCategories
+                .Where(pc => pc.Category is not null)
+                .Select(pc => new ProductCategoryDto(
+                    pc.CategoryId,
+                    pc.Category.Name,
+                    pc.Category.Slug,
+                    pc.IsPrimary)).ToList(),
             product.Variants.Select(MapToVariantDto).ToList(),
             product.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => new ProductImageDto(
                 i.Id,
@@ -1126,6 +1357,8 @@ public class CatalogService : ICatalogService
                 i.DisplayOrder)).ToList(),
             product.Specifications.OrderBy(s => s.DisplayOrder).Select(s => new ProductSpecificationDto(
                 s.Id,
+                s.AttributeId,
+                s.AttributeValueId,
                 s.Group,
                 s.Name,
                 s.Value,
@@ -1143,11 +1376,13 @@ public class CatalogService : ICatalogService
             variant.CostPrice,
             variant.WeightKg,
             variant.IsActive,
-            variant.VariantAttributes.Select(va => new VariantAttributeValueDto(
-                va.AttributeValue.AttributeId,
-                va.AttributeValue.Attribute.Name,
-                va.AttributeValueId,
-                va.AttributeValue.Value)).ToList());
+            variant.VariantAttributes
+                .Where(va => va.AttributeValue is not null && va.AttributeValue.Attribute is not null)
+                .Select(va => new VariantAttributeValueDto(
+                    va.AttributeValue.AttributeId,
+                    va.AttributeValue.Attribute.Name,
+                    va.AttributeValueId,
+                    va.AttributeValue.Value)).ToList());
     }
     #endregion
 }

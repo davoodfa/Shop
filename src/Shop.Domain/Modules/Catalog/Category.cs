@@ -97,6 +97,12 @@ public class Category : Entity<Guid>, IAuditableEntity, ISoftDeletable, IProvena
         LastModifiedAtUtc = DateTime.UtcNow;
     }
 
+    public void SetImageUrl(string? imageUrl)
+    {
+        ImageUrl = imageUrl?.Trim();
+        LastModifiedAtUtc = DateTime.UtcNow;
+    }
+
     public void SetDisplayOrder(int displayOrder)
     {
         DisplayOrder = displayOrder;

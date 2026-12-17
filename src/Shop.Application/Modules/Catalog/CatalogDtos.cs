@@ -16,7 +16,9 @@ public record ProductSummaryDto(
     ProductStatus Status,
     bool IsFeatured,
     bool IsAvailable,
-    DateTime CreatedAtUtc)
+    DateTime CreatedAtUtc,
+    string? Sku = null,
+    Guid? DefaultVariantId = null)
 {
     public decimal Price => BasePrice;
 }
@@ -93,6 +95,8 @@ public record AdminProductQueryFilter(
     Guid? CategoryId = null,
     Guid? BrandId = null,
     ProductStatus? Status = null,
+    bool? InStock = null,
+    string? SortBy = null,
     int PageNumber = 1,
     int PageSize = 20);
 
@@ -148,6 +152,8 @@ public record ProductImageDto(
 // Specification DTOs
 public record ProductSpecificationDto(
     Guid Id,
+    Guid? AttributeId,
+    Guid? AttributeValueId,
     string Group,
     string Name,
     string Value,
@@ -158,9 +164,8 @@ public record ProductSpecificationDto(
 }
 
 public record SpecificationItemDto(
-    string Group,
-    string Name,
-    string Value,
+    Guid AttributeId,
+    Guid AttributeValueId,
     int DisplayOrder = 0);
 
 // Category DTOs
@@ -212,6 +217,11 @@ public record ProductCategoryDto(
     string CategorySlug,
     bool IsPrimary);
 
+public record CategoryUploadedImageDto(string Url)
+{
+    public string ImageUrl => Url;
+}
+
 // Brand DTOs
 public record BrandDto(
     Guid Id,
@@ -246,6 +256,9 @@ public record ProductAttributeDto(
     Guid Id,
     string Name,
     string DisplayName,
+    string Group,
+    AttributeUsageType UsageType,
+    int DisplayOrder,
     IReadOnlyList<AttributeValueDto> Values);
 
 public record AttributeValueDto(
@@ -256,7 +269,17 @@ public record AttributeValueDto(
 public record CreateAttributeRequestDto(
     string Name,
     string DisplayName,
+    string? Group = null,
+    AttributeUsageType UsageType = AttributeUsageType.Both,
+    int DisplayOrder = 0,
     List<string>? InitialValues = null);
+
+public record UpdateAttributeRequestDto(
+    string Name,
+    string DisplayName,
+    string? Group = null,
+    AttributeUsageType UsageType = AttributeUsageType.Both,
+    int DisplayOrder = 0);
 
 // Autocomplete DTOs
 public record ProductSearchSuggestionDto(

@@ -133,16 +133,22 @@ public class OrderAndPaymentIntegrationTests : IClassFixture<CustomWebApplicatio
     }
 
     [Fact]
-    public async Task GetAvailablePaymentProviders_ShouldReturnBothFakeAndZarinPal()
+    public async Task GetAvailablePaymentProviders_ShouldReturnSeededGateways()
     {
         var resp = await _client.GetAsync("/api/v1/storefront/payments/providers");
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         var providers = (await resp.Content.ReadFromJsonAsync<ApiResponse<IReadOnlyList<PaymentProviderDto>>>(_jsonOptions))!.Data!;
 
-        providers.Should().Contain(p => p.Name == "Fake");
-        providers.Should().Contain(p => p.Name == "ZarinPal");
-        var zp = providers.First(p => p.Name == "ZarinPal");
+        // Only gateways that are seeded and active should be returned
+        providers.Should().Contain(p => p.Name == "zibal");
+        providers.Should().Contain(p => p.Name == "zarinpal");
+        var zp = providers.First(p => p.Name == "zarinpal");
         zp.DisplayName.Should().Contain("زرین‌پال");
+        var zb = providers.First(p => p.Name == "zibal");
+        zb.DisplayName.Should().Contain("زیبال");
+        // Both seeded gateways are sandbox by default
+        zp.IsSandbox.Should().BeTrue();
+        zb.IsSandbox.Should().BeTrue();
     }
 
     [Fact]

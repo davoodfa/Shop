@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Shop.Application.Common;
 using Shop.Application.Modules.Inventory;
+using Shop.Application.Modules.Notifications;
 using Shop.Application.Modules.Orders;
 using Shop.Domain.Modules.Inventory;
 using Shop.Domain.Modules.Orders;
+using Shop.Domain.Modules.Payments;
 using Shop.Domain.Modules.Shipping;
 using Shop.Infrastructure.Persistence;
 
@@ -14,15 +17,21 @@ public class OrderService : IOrderService
     private readonly ShopDbContext _context;
     private readonly IInventoryService _inventoryService;
     private readonly ICurrentUserService _currentUserService;
+    private readonly INotificationService _notificationService;
+    private readonly ILogger<OrderService> _logger;
 
     public OrderService(
         ShopDbContext context,
         IInventoryService inventoryService,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        INotificationService notificationService,
+        ILogger<OrderService> logger)
     {
         _context = context;
         _inventoryService = inventoryService;
         _currentUserService = currentUserService;
+        _notificationService = notificationService;
+        _logger = logger;
     }
 
     public async Task<Result<PagedList<OrderSummaryDto>>> GetOrdersAsync(OrderQueryFilter filter, CancellationToken cancellationToken = default)
@@ -121,7 +130,9 @@ public class OrderService : IOrderService
             .OrderByDescending(s => s.CreatedAtUtc)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return Result<OrderDetailDto>.Success(MapToDetailDto(order, shipment));
+        var paymentStatus = await GetLatestPaymentStatusAsync(orderId, cancellationToken);
+
+        return Result<OrderDetailDto>.Success(MapToDetailDto(order, shipment, paymentStatus));
     }
 
     public async Task<Result<OrderDetailDto>> GetOrderByNumberAsync(string orderNumber, CancellationToken cancellationToken = default)
@@ -145,7 +156,9 @@ public class OrderService : IOrderService
             .OrderByDescending(s => s.CreatedAtUtc)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return Result<OrderDetailDto>.Success(MapToDetailDto(order, shipment));
+        var paymentStatus = await GetLatestPaymentStatusAsync(order.Id, cancellationToken);
+
+        return Result<OrderDetailDto>.Success(MapToDetailDto(order, shipment, paymentStatus));
     }
 
     public async Task<Result> CancelOrderAsync(Guid orderId, CancelOrderRequestDto request, CancellationToken cancellationToken = default)
@@ -265,6 +278,81 @@ public class OrderService : IOrderService
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Dispatch status transition notification events in background
+        try
+        {
+            var phone = order.CustomerPhone ?? order.ShippingAddress?.PhoneNumber;
+            if (!string.IsNullOrWhiteSpace(phone))
+            {
+                if (newStatus == OrderStatus.Processing)
+                {
+                    var tokens = new Dictionary<string, string>
+                    {
+                        ["OrderNumber"] = order.OrderNumber,
+                        ["CustomerName"] = order.ShippingAddress?.FullName ?? "مشتری گرامی"
+                    };
+
+                    await _notificationService.EnqueueNotificationAsync(
+                        notificationType: "OrderPreparing",
+                        recipient: phone,
+                        channel: Domain.Modules.Notifications.NotificationChannel.Sms,
+                        tokens: tokens,
+                        language: "fa",
+                        orderId: order.Id,
+                        idempotencyKey: $"OrderPreparing_{order.Id}_{newStatus}",
+                        cancellationToken: cancellationToken);
+                }
+                else if (newStatus == OrderStatus.Shipped)
+                {
+                    var shipment = await _context.Shipments
+                        .AsNoTracking()
+                        .Where(s => s.OrderId == order.Id)
+                        .OrderByDescending(s => s.CreatedAtUtc)
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    var tokens = new Dictionary<string, string>
+                    {
+                        ["OrderNumber"] = order.OrderNumber,
+                        ["CustomerName"] = order.ShippingAddress?.FullName ?? "مشتری گرامی",
+                        ["TrackingCode"] = shipment?.TrackingNumber ?? "در دست صدور"
+                    };
+
+                    await _notificationService.EnqueueNotificationAsync(
+                        notificationType: "OrderShipped",
+                        recipient: phone,
+                        channel: Domain.Modules.Notifications.NotificationChannel.Sms,
+                        tokens: tokens,
+                        language: "fa",
+                        orderId: order.Id,
+                        idempotencyKey: $"OrderShipped_{order.Id}_{newStatus}",
+                        cancellationToken: cancellationToken);
+                }
+                else if (newStatus == OrderStatus.Delivered)
+                {
+                    var tokens = new Dictionary<string, string>
+                    {
+                        ["OrderNumber"] = order.OrderNumber,
+                        ["CustomerName"] = order.ShippingAddress?.FullName ?? "مشتری گرامی"
+                    };
+
+                    await _notificationService.EnqueueNotificationAsync(
+                        notificationType: "OrderDelivered",
+                        recipient: phone,
+                        channel: Domain.Modules.Notifications.NotificationChannel.Sms,
+                        tokens: tokens,
+                        language: "fa",
+                        orderId: order.Id,
+                        idempotencyKey: $"OrderDelivered_{order.Id}_{newStatus}",
+                        cancellationToken: cancellationToken);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to enqueue order status notification for order {OrderNumber} in status {Status}.", order.OrderNumber, newStatus);
+        }
+
         return Result.Success();
     }
 
@@ -320,7 +408,17 @@ public class OrderService : IOrderService
         return Result.Success<IReadOnlyList<OrderNoteDto>>(notes);
     }
 
-    private static OrderDetailDto MapToDetailDto(Order order, Shipment? shipment = null)
+    private async Task<PaymentStatus?> GetLatestPaymentStatusAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        return await _context.Payments
+            .AsNoTracking()
+            .Where(p => p.OrderId == orderId)
+            .OrderByDescending(p => p.CreatedAtUtc)
+            .Select(p => (PaymentStatus?)p.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private static OrderDetailDto MapToDetailDto(Order order, Shipment? shipment = null, PaymentStatus? paymentStatus = null)
     {
         return new OrderDetailDto(
             Id: order.Id,
@@ -388,6 +486,7 @@ public class OrderService : IOrderService
                 n.CreatedBy)).ToList(),
             ShippingCarrier: shipment?.Carrier,
             TrackingNumber: shipment?.TrackingNumber,
-            TrackingUrl: shipment?.TrackingUrl);
+            TrackingUrl: shipment?.TrackingUrl,
+            PaymentStatus: paymentStatus);
     }
 }

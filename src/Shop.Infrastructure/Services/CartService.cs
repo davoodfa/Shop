@@ -48,10 +48,19 @@ public class CartService : ICartService
 
     public async Task<Result<CartDto>> AddItemAsync(Guid? customerId, AddItemToCartRequestDto request, CancellationToken cancellationToken = default)
     {
-        var variantExists = await _context.ProductVariants.AnyAsync(v => v.Id == request.ProductVariantId, cancellationToken);
-        if (!variantExists)
+        var variant = await _context.ProductVariants
+            .AsNoTracking()
+            .Include(v => v.Product)
+            .FirstOrDefaultAsync(v => v.Id == request.ProductVariantId, cancellationToken);
+
+        if (variant is null || variant.Product is null)
         {
             return Error.NotFound("Cart.VariantNotFound", $"Product variant with id '{request.ProductVariantId}' was not found.");
+        }
+
+        if (!variant.IsActive)
+        {
+            return Error.Validation("Cart.VariantInactive", $"کالای «{variant.Product.Name}» در حال حاضر غیرفعال است.");
         }
 
         var cart = await GetOrCreateCartEntityAsync(customerId, request.GuestId, cancellationToken);
@@ -63,17 +72,59 @@ public class CartService : ICartService
 
     public async Task<Result<CartDto>> UpdateItemQuantityAsync(Guid? customerId, Guid productVariantId, UpdateCartItemQuantityRequestDto request, CancellationToken cancellationToken = default)
     {
-        var cart = await GetOrCreateCartEntityAsync(customerId, request.GuestId, cancellationToken);
-        cart.UpdateItemQuantity(productVariantId, request.Quantity);
+        var cartEntity = await GetOrCreateCartEntityAsync(customerId, request.GuestId, cancellationToken);
+        var existingItem = cartEntity.Items.FirstOrDefault(i => i.Id == productVariantId || i.ProductVariantId == productVariantId);
+        var targetVariantId = existingItem != null ? existingItem.ProductVariantId : productVariantId;
+
+        // Check stock availability for the requested quantity (skip for removal)
+        if (request.Quantity > 0)
+        {
+            var variant = await _context.ProductVariants
+                .AsNoTracking()
+                .Include(v => v.Product)
+                .FirstOrDefaultAsync(v => v.Id == targetVariantId, cancellationToken);
+
+            if (variant is null || variant.Product is null)
+            {
+                if (existingItem is not null)
+                {
+                    cartEntity.RemoveItem(existingItem.Id);
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+                return Error.NotFound("Cart.VariantNotFound", $"Product variant with id '{targetVariantId}' was not found.");
+            }
+
+            if (!variant.IsActive)
+            {
+                return Error.Validation("Cart.VariantInactive", $"کالای «{variant.Product.Name}» در حال حاضر غیرفعال است.");
+            }
+
+            var stockSummary = await _inventoryService.GetStockSummaryAsync(variant.Id, cancellationToken);
+            if (stockSummary.IsFailure)
+            {
+                return Error.Validation("Cart.StockCheckFailed", $"Could not verify stock for variant '{variant.Sku}'.");
+            }
+
+            var availableStock = stockSummary.Value.TotalAvailable;
+            if (availableStock < request.Quantity)
+            {
+                return Error.Validation("Cart.InsufficientStock", 
+                    $"موجودی محصول «{variant.Product.Name}» برای تعداد درخواستی کافی نیست. موجودی موجود: {availableStock}, درخواستی: {request.Quantity}.");
+            }
+        }
+
+        cartEntity.UpdateItemQuantity(targetVariantId, request.Quantity);
 
         await _context.SaveChangesAsync(cancellationToken);
-        return await MapToCartDtoAsync(cart, cancellationToken);
+        return await MapToCartDtoAsync(cartEntity, cancellationToken);
     }
 
     public async Task<Result<CartDto>> RemoveItemAsync(Guid? customerId, Guid productVariantId, Guid? guestId = null, CancellationToken cancellationToken = default)
     {
         var cart = await GetOrCreateCartEntityAsync(customerId, guestId, cancellationToken);
-        cart.RemoveItem(productVariantId);
+        var existingItem = cart.Items.FirstOrDefault(i => i.Id == productVariantId || i.ProductVariantId == productVariantId);
+        var targetVariantId = existingItem != null ? existingItem.ProductVariantId : productVariantId;
+        cart.RemoveItem(targetVariantId);
 
         await _context.SaveChangesAsync(cancellationToken);
         return await MapToCartDtoAsync(cart, cancellationToken);
@@ -179,16 +230,21 @@ public class CartService : ICartService
     private async Task<Result<CartDto>> MapToCartDtoAsync(Cart cart, CancellationToken cancellationToken)
     {
         var itemDetails = new List<CartItemDetailDto>();
+        var staleItemIds = new List<Guid>();
         decimal subtotal = 0m;
 
-        foreach (var item in cart.Items)
+        foreach (var item in cart.Items.ToList())
         {
             var variant = await _context.ProductVariants
                 .AsNoTracking()
                 .Include(v => v.Product).ThenInclude(p => p.Images)
                 .FirstOrDefaultAsync(v => v.Id == item.ProductVariantId, cancellationToken);
 
-            if (variant is null) continue;
+            if (variant is null || variant.Product is null)
+            {
+                staleItemIds.Add(item.Id);
+                continue;
+            }
 
             // Compute backend price
             var priceResult = await _pricingService.CalculatePriceAsync(variant.Id, cancellationToken);
@@ -202,8 +258,8 @@ public class CartService : ICartService
 
             // Check stock
             var stockSummary = await _inventoryService.GetStockSummaryAsync(variant.Id, cancellationToken);
-            var availableStock = stockSummary.IsSuccess ? stockSummary.Value.TotalAvailable : 0;
-            var isInStock = availableStock >= item.Quantity;
+            var availableStock = variant.IsActive && stockSummary.IsSuccess ? stockSummary.Value.TotalAvailable : 0;
+            var isInStock = variant.IsActive && availableStock >= item.Quantity;
 
             var mainImage = variant.Product.Images.OrderBy(i => !i.IsMain).ThenBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault();
 
@@ -220,7 +276,20 @@ public class CartService : ICartService
                 Quantity: item.Quantity,
                 LineTotal: lineTotal,
                 IsInStock: isInStock,
-                AvailableStock: availableStock));
+                AvailableStock: availableStock,
+                ProductId: variant.Product.Id,
+                ProductSlug: variant.Product.Slug));
+        }
+
+        var cartModified = false;
+        if (staleItemIds.Count > 0)
+        {
+            // Prune orphaned cart items whose product or variant was deleted so they cannot silently poison checkout
+            foreach (var staleId in staleItemIds)
+            {
+                cart.RemoveItem(staleId);
+            }
+            cartModified = true;
         }
 
         decimal discountAmount = 0m;
@@ -234,8 +303,13 @@ public class CartService : ICartService
             else
             {
                 cart.RemoveCoupon();
-                await _context.SaveChangesAsync(cancellationToken);
+                cartModified = true;
             }
+        }
+
+        if (cartModified)
+        {
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
         var total = Math.Max(0m, subtotal - discountAmount);

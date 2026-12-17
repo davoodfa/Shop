@@ -105,6 +105,25 @@ public class AdminInventoryController : ApiController
     #endregion
 
     #region Stock
+    [HttpGet("stocks")]
+    [HttpGet("stock/items")]
+    [HasPermission(Permissions.Inventory.View)]
+    [ProducesResponseType(typeof(ApiResponse<PagedList<AdminStockItemDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetStocks([FromQuery] AdminStockQueryFilter filter, CancellationToken cancellationToken)
+    {
+        var result = await _inventoryService.GetStocksAsync(filter, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpPost("sync-stocks")]
+    [HasPermission(Permissions.Inventory.Manage)]
+    [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
+    public async Task<ActionResult> SyncStocks([FromQuery] Guid? warehouseId, CancellationToken cancellationToken)
+    {
+        var result = await _inventoryService.EnsureAllVariantsHaveStockItemAsync(warehouseId, cancellationToken);
+        return HandleResult(result);
+    }
+
     [HttpGet("stock/{variantId:guid}")]
     [HasPermission(Permissions.Inventory.View)]
     [ProducesResponseType(typeof(ApiResponse<StockSummaryDto>), StatusCodes.Status200OK)]
@@ -137,6 +156,7 @@ public class AdminInventoryController : ApiController
     }
 
     [HttpPost("stock/items/{stockItemId:guid}/adjust")]
+    [HttpPost("stocks/{stockItemId:guid}/adjust")]
     [HasPermission(Permissions.Inventory.Manage)]
     [ProducesResponseType(typeof(ApiResponse<StockItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

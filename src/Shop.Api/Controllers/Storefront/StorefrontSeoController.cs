@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shop.Api.Common;
 using Shop.Application.Common;
+using Shop.Application.Modules.Bootstrap;
 using Shop.Infrastructure.Persistence;
 
 namespace Shop.Api.Controllers.Storefront;
@@ -10,10 +11,12 @@ namespace Shop.Api.Controllers.Storefront;
 public class StorefrontSeoController : ApiController
 {
     private readonly ShopDbContext _context;
+    private readonly IStoreSetupService _storeSetupService;
 
-    public StorefrontSeoController(ShopDbContext context)
+    public StorefrontSeoController(ShopDbContext context, IStoreSetupService storeSetupService)
     {
         _context = context;
+        _storeSetupService = storeSetupService;
     }
 
     // 1. Resolve metadata for specific route
@@ -45,14 +48,20 @@ public class StorefrontSeoController : ApiController
 
         if (meta == null)
         {
-            // Default global fallback
+            // Default global fallback from persisted store settings / template
+            var pubSettings = await _storeSetupService.GetPublicSettingsAsync(cancellationToken);
+            var fallbackTitle = !string.IsNullOrWhiteSpace(pubSettings.SiteTitle) ? pubSettings.SiteTitle : pubSettings.StoreName;
+            var fallbackDesc = !string.IsNullOrWhiteSpace(pubSettings.MetaDescription)
+                ? pubSettings.MetaDescription
+                : "خرید آنلاین انواع کالای اصل با ارسال سریع و ضمانت بازگشت وجه";
+
             var globalTemplate = await _context.SeoTemplates
                 .AsNoTracking()
                 .Where(t => t.EntityType == "Global" && t.Language == targetLang && t.IsActive)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            var title = globalTemplate?.TitlePattern.Replace("{Title}", "فروشگاه اینترنتی مدرن") ?? "فروشگاه اینترنتی مدرن";
-            var desc = globalTemplate?.DescriptionPattern.Replace("{Description}", "خرید آنلاین انواع کالای اصل با ارسال سریع و ضمانت بازگشت وجه") ?? "خرید آنلاین";
+            var title = globalTemplate?.TitlePattern.Replace("{Title}", fallbackTitle) ?? fallbackTitle;
+            var desc = globalTemplate?.DescriptionPattern.Replace("{Description}", fallbackDesc) ?? fallbackDesc;
 
             meta = new StorefrontSeoMetadataDto(
                 targetPath,
@@ -152,7 +161,22 @@ public class StorefrontSeoController : ApiController
             .ToListAsync(cancellationToken);
         items.AddRange(cmsPages);
 
-        // 3. Published Landing Pages
+        // 3. Magazine & Published Articles
+        items.Add(new StorefrontSitemapItemDto("/blog", 0.85m, "daily", DateTime.UtcNow));
+
+        var now = DateTime.UtcNow;
+        var articles = await _context.Articles
+            .AsNoTracking()
+            .Where(a => a.Status == Shop.Domain.Modules.Cms.ArticleStatus.Published && (!a.PublishedAtUtc.HasValue || a.PublishedAtUtc <= now))
+            .Select(a => new StorefrontSitemapItemDto(
+                $"/blog/{a.Slug}",
+                0.8m,
+                "weekly",
+                a.UpdatedAtUtc ?? a.PublishedAtUtc ?? a.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+        items.AddRange(articles);
+
+        // 4. Published Landing Pages
         var landingPages = await _context.LandingPages
             .AsNoTracking()
             .Where(l => l.IsPublished && !l.RobotsNoIndex)

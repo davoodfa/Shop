@@ -132,8 +132,8 @@ public class ShippingService : IShippingService
             return Error.NotFound("ShippingMethod.NotFound", $"Shipping method with id '{shippingMethodId}' was not found or is inactive.");
         }
 
-        // 1. If address provided, find matching zone
-        ShippingZone? matchedZone = null;
+        // 1. If address provided, find matching zones ordered by specificity (most specific first)
+        var matchedZones = new List<ShippingZone>();
         if (address is not null)
         {
             var activeZones = await _context.ShippingZones
@@ -141,19 +141,26 @@ public class ShippingService : IShippingService
                 .Where(z => z.IsActive)
                 .ToListAsync(cancellationToken);
 
-            matchedZone = activeZones.FirstOrDefault(z => z.IsMatch(address.Country, address.StateOrProvince, address.City, address.PostalCode));
+            matchedZones = activeZones
+                .Where(z => z.IsMatch(address.Country, address.StateOrProvince, address.City, address.PostalCode))
+                .OrderByDescending(z => z.GetSpecificityScore())
+                .ToList();
         }
 
-        // 2. Look for applicable shipping rate for this method and zone (or global)
+        // 2. Look for applicable shipping rate for this method and most specific matched zone (or global)
         var rates = await _context.ShippingRates
             .AsNoTracking()
             .Where(r => r.ShippingMethodId == shippingMethodId && r.IsActive)
             .ToListAsync(cancellationToken);
 
         ShippingRate? applicableRate = null;
-        if (matchedZone is not null)
+        foreach (var zone in matchedZones)
         {
-            applicableRate = rates.FirstOrDefault(r => r.ShippingZoneId == matchedZone.Id && r.AppliesTo(subtotal, totalWeightKg));
+            applicableRate = rates.FirstOrDefault(r => r.ShippingZoneId == zone.Id && r.AppliesTo(subtotal, totalWeightKg));
+            if (applicableRate is not null)
+            {
+                break;
+            }
         }
 
         applicableRate ??= rates.FirstOrDefault(r => r.ShippingZoneId == null && r.AppliesTo(subtotal, totalWeightKg));
@@ -167,6 +174,53 @@ public class ShippingService : IShippingService
         // 3. Fallback to base shipping method calculation
         var defaultFee = method.CalculateShippingFee(subtotal);
         return Result.Success(defaultFee);
+    }
+
+    public async Task<Result<bool>> ValidateAddressForShippingAsync(AddressDto address, Guid? shippingMethodId = null, CancellationToken cancellationToken = default)
+    {
+        if (address is null)
+        {
+            return Error.Validation("Shipping.AddressRequired", "Shipping address is required for validation.");
+        }
+
+        var activeZones = await _context.ShippingZones
+            .AsNoTracking()
+            .Where(z => z.IsActive)
+            .ToListAsync(cancellationToken);
+
+        // If no shipping zones are configured, allow shipping to any address (open shipping)
+        if (activeZones.Count == 0)
+        {
+            return Result.Success(true);
+        }
+
+        var matchedZone = activeZones.FirstOrDefault(z => z.IsMatch(address.Country, address.StateOrProvince, address.City, address.PostalCode));
+
+        if (matchedZone is null)
+        {
+            return Result.Success(false);
+        }
+
+        // If a specific shipping method is provided, check if it has rates for this zone
+        if (shippingMethodId.HasValue)
+        {
+            var hasRate = await _context.ShippingRates
+                .AsNoTracking()
+                .AnyAsync(r => r.ShippingMethodId == shippingMethodId.Value && r.IsActive && 
+                    (r.ShippingZoneId == matchedZone.Id || r.ShippingZoneId == null), cancellationToken);
+
+            return Result.Success(hasRate);
+        }
+
+        // Check if ANY active shipping method has rates for this zone
+        var anyMethodHasRate = await _context.ShippingRates
+            .AsNoTracking()
+            .Where(r => r.IsActive && (r.ShippingZoneId == matchedZone.Id || r.ShippingZoneId == null))
+            .Select(r => r.ShippingMethodId)
+            .Distinct()
+            .AnyAsync(cancellationToken);
+
+        return Result.Success(anyMethodHasRate);
     }
     #endregion
 

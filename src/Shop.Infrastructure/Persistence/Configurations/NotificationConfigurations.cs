@@ -16,6 +16,10 @@ public class NotificationTemplateConfiguration : IEntityTypeConfiguration<Notifi
         builder.Property(t => t.SubjectTemplate).HasMaxLength(300);
         builder.Property(t => t.BodyTemplate).IsRequired();
         builder.Property(t => t.Language).IsRequired().HasMaxLength(10);
+        builder.Property(t => t.Provider).HasMaxLength(50);
+        builder.Property(t => t.Description).HasMaxLength(300);
+        builder.Property(t => t.ExpectedParameters).HasMaxLength(300);
+        builder.Property(t => t.SendType).HasMaxLength(50);
 
         builder.HasIndex(t => new { t.Type, t.Channel, t.Language }).IsUnique();
     }
@@ -34,7 +38,34 @@ public class NotificationLogConfiguration : IEntityTypeConfiguration<Notificatio
         builder.Property(l => l.Subject).HasMaxLength(300);
         builder.Property(l => l.Content).IsRequired();
         builder.Property(l => l.ErrorMessage).HasMaxLength(1000);
+        builder.Property(l => l.Provider).HasMaxLength(50);
+        builder.Property(l => l.MessageId).HasMaxLength(100);
+        builder.Property(l => l.IdempotencyKey).HasMaxLength(100);
+        builder.Property(l => l.Cost).HasPrecision(18, 2);
 
         builder.HasIndex(l => l.SentAtUtc);
+        builder.HasIndex(l => l.Recipient);
+        builder.HasIndex(l => l.Status);
+        builder.HasIndex(l => l.OrderId);
+        builder.HasIndex(l => l.IdempotencyKey);
+    }
+}
+
+public class SmsConfigurationConfiguration : IEntityTypeConfiguration<SmsConfiguration>
+{
+    public void Configure(EntityTypeBuilder<SmsConfiguration> builder)
+    {
+        builder.ToTable("SmsConfigurations");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+
+        builder.Property(c => c.ProviderName).IsRequired().HasMaxLength(50);
+        builder.Property(c => c.ApiKey).HasMaxLength(500);
+        builder.Property(c => c.LineNumber).HasMaxLength(50);
+        builder.Property(c => c.BaseUrl).IsRequired().HasMaxLength(250);
+        builder.Property(c => c.LastTestMessage).HasMaxLength(500);
+        builder.Property(c => c.LastSentStatus).HasMaxLength(100);
+        builder.Property(c => c.CreatedBy).HasMaxLength(150);
+        builder.Property(c => c.LastModifiedBy).HasMaxLength(150);
     }
 }

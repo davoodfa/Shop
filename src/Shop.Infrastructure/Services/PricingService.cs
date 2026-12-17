@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Shop.Application.Common;
+using Shop.Application.Modules.Bootstrap;
 using Shop.Application.Modules.Pricing;
 using Shop.Domain.Modules.Pricing;
 using Shop.Infrastructure.Persistence;
@@ -13,12 +15,40 @@ public class PricingService : IPricingService
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly string _storeCurrency;
     private const string DefaultCurrency = "USD";
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     public PricingService(ShopDbContext context, IDateTimeProvider dateTimeProvider, IConfiguration? configuration = null)
     {
         _context = context;
         _dateTimeProvider = dateTimeProvider;
         _storeCurrency = configuration?["Store:Currency"] ?? DefaultCurrency;
+    }
+
+    private async Task<string> ResolveActiveCurrencyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var settingsJson = await _context.StoreBootstrapStates
+                .AsNoTracking()
+                .OrderByDescending(s => s.CreatedAtUtc)
+                .Select(s => s.StoreSettingsJson)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(settingsJson))
+            {
+                var settings = JsonSerializer.Deserialize<StoreSettingsDto>(settingsJson, JsonOptions);
+                if (!string.IsNullOrWhiteSpace(settings?.Financial?.Currency))
+                {
+                    return settings.Financial.Currency.Trim().ToUpperInvariant();
+                }
+            }
+        }
+        catch
+        {
+            // Fallback safely if StoreBootstrapStates is unavailable in isolated tests
+        }
+
+        return _storeCurrency;
     }
 
     public async Task<Result<CalculatedPriceDto>> CalculatePriceAsync(Guid productVariantId, CancellationToken cancellationToken = default)
@@ -94,6 +124,7 @@ public class PricingService : IPricingService
         }
 
         var finalPrice = priceBeforeTax + taxAmount;
+        var activeCurrency = await ResolveActiveCurrencyAsync(cancellationToken);
 
         var calculation = new CalculatedPriceDto(
             ProductVariantId: productVariantId,
@@ -104,7 +135,7 @@ public class PricingService : IPricingService
             TaxAmount: Math.Round(taxAmount, 2, MidpointRounding.AwayFromZero),
             TaxRatePercentage: taxRate,
             FinalPrice: Math.Round(finalPrice, 2, MidpointRounding.AwayFromZero),
-            Currency: _storeCurrency,
+            Currency: activeCurrency,
             AppliedRuleName: appliedRuleName,
             AppliedTaxRuleName: appliedTaxRuleName);
 

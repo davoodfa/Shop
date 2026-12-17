@@ -4,6 +4,8 @@ namespace Shop.Application.Modules.Identity;
 
 public interface IIdentityService
 {
+    Task<Result<SendOtpResponseDto>> SendOtpAsync(SendOtpRequestDto request, CancellationToken cancellationToken = default);
+    Task<Result<AuthResponseDto>> VerifyOtpAsync(VerifyOtpRequestDto request, string? ipAddress = null, CancellationToken cancellationToken = default);
     Task<Result<AuthResponseDto>> RegisterCustomerAsync(RegisterRequestDto request, CancellationToken cancellationToken = default);
     Task<Result<AuthResponseDto>> LoginAsync(LoginRequestDto request, string? ipAddress = null, CancellationToken cancellationToken = default);
     Task<Result> LogoutAsync(string refreshToken, string? ipAddress = null, CancellationToken cancellationToken = default);

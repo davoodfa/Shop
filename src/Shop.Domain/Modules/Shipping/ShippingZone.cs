@@ -75,25 +75,27 @@ public class ShippingZone : Entity<Guid>, IAuditableEntity, ISoftDeletable
     {
         if (!IsActive) return false;
 
-        if (!string.IsNullOrWhiteSpace(Country) && !string.Equals(Country, "*", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(Country) && !string.Equals(Country.Trim(), "*", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(country) || !string.Equals(Country, country.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!AreCountriesEquivalent(Country, country))
                 return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(StateOrProvince) && !string.Equals(StateOrProvince, "*", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(StateOrProvince) && !string.Equals(StateOrProvince.Trim(), "*", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(stateOrProvince) || !string.Equals(StateOrProvince, stateOrProvince.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(stateOrProvince) ||
+                !string.Equals(NormalizeLocationName(StateOrProvince, stripProvincePrefix: true), NormalizeLocationName(stateOrProvince, stripProvincePrefix: true), StringComparison.OrdinalIgnoreCase))
                 return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(City) && !string.Equals(City, "*", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(City) && !string.Equals(City.Trim(), "*", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(city) || !string.Equals(City, city.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(city) ||
+                !string.Equals(NormalizeLocationName(City, stripProvincePrefix: false), NormalizeLocationName(city, stripProvincePrefix: false), StringComparison.OrdinalIgnoreCase))
                 return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(PostalCodePattern) && !string.Equals(PostalCodePattern, "*", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(PostalCodePattern) && !string.Equals(PostalCodePattern.Trim(), "*", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(postalCode))
                 return false;
@@ -112,5 +114,54 @@ public class ShippingZone : Entity<Guid>, IAuditableEntity, ISoftDeletable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Higher score means a more specific zone (PostalCode > City > StateOrProvince > Country).
+    /// </summary>
+    public int GetSpecificityScore()
+    {
+        var score = 0;
+        if (!string.IsNullOrWhiteSpace(Country) && !string.Equals(Country.Trim(), "*", StringComparison.OrdinalIgnoreCase))
+            score += 1;
+        if (!string.IsNullOrWhiteSpace(StateOrProvince) && !string.Equals(StateOrProvince.Trim(), "*", StringComparison.OrdinalIgnoreCase))
+            score += 10;
+        if (!string.IsNullOrWhiteSpace(City) && !string.Equals(City.Trim(), "*", StringComparison.OrdinalIgnoreCase))
+            score += 100;
+        if (!string.IsNullOrWhiteSpace(PostalCodePattern) && !string.Equals(PostalCodePattern.Trim(), "*", StringComparison.OrdinalIgnoreCase))
+            score += 1000;
+        return score;
+    }
+
+    private static bool AreCountriesEquivalent(string zoneCountry, string? addressCountry)
+    {
+        if (string.IsNullOrWhiteSpace(addressCountry))
+            return false;
+
+        var normZone = NormalizeLocationName(zoneCountry, stripProvincePrefix: false);
+        var normAddr = NormalizeLocationName(addressCountry, stripProvincePrefix: false);
+
+        if (string.Equals(normZone, normAddr, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var iranAliases = new[] { "iran", "ir", "ایران", "islamic republic of iran", "جمهوری اسلامی ایران" };
+        var zoneIsIran = iranAliases.Contains(normZone, StringComparer.OrdinalIgnoreCase);
+        var addrIsIran = iranAliases.Contains(normAddr, StringComparer.OrdinalIgnoreCase);
+        return zoneIsIran && addrIsIran;
+    }
+
+    private static string NormalizeLocationName(string value, bool stripProvincePrefix)
+    {
+        var normalized = value.Trim()
+            .Replace('ي', 'ی')
+            .Replace('ك', 'ک')
+            .Replace('\u200c', ' ');
+
+        if (stripProvincePrefix && normalized.StartsWith("استان ", StringComparison.Ordinal))
+        {
+            normalized = normalized["استان ".Length..].Trim();
+        }
+
+        return normalized;
     }
 }

@@ -84,4 +84,26 @@ public class ShippingDomainTests
         shipment.DeliveredAtUtc.Should().NotBeNull();
         shipment.Notes.Should().Be("Delivered to security desk");
     }
+
+    [Fact]
+    public void ShippingZone_IranAndProvinceMatching_ShouldPreferSpecificProvinceZoneOverCountryWildcard()
+    {
+        var qomZone = ShippingZone.Create(
+            name: "قم",
+            country: "ایران",
+            stateOrProvince: "قم",
+            city: "قم",
+            postalCodePattern: null);
+
+        var otherProvincesZone = ShippingZone.Create(
+            name: "سایر استان ها",
+            country: "ایران",
+            stateOrProvince: null,
+            city: null,
+            postalCodePattern: null);
+
+        qomZone.IsMatch("Iran", "قم", "قم", "3752851125").Should().BeTrue();
+        otherProvincesZone.IsMatch("Iran", "قم", "قم", "3752851125").Should().BeTrue();
+        qomZone.GetSpecificityScore().Should().BeGreaterThan(otherProvincesZone.GetSpecificityScore());
+    }
 }

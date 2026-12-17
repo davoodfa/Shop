@@ -30,6 +30,7 @@ export interface ProductSummaryDto {
   reviewsCount: number
   primaryCategoryName?: string
   brandName?: string
+  defaultVariantId?: string
 }
 
 export interface ProductImageDto {
@@ -96,6 +97,7 @@ export interface CategoryTreeDto {
   name: string
   slug: string
   description?: string
+  imageUrl?: string
   iconUrl?: string
   parentCategoryId?: string
   displayOrder: number
@@ -114,15 +116,24 @@ export interface BrandDto {
 // Cart types
 export interface CartItemDto {
   id: string
-  variantId: string
+  productId?: string
+  productVariantId?: string
+  variantId?: string
   productName: string
-  productSlug: string
+  productSlug?: string
   productImageUrl?: string
+  mainImageUrl?: string
   sku: string
-  unitPrice: number
+  unitPrice?: number
+  finalUnitPrice?: number
+  basePrice?: number
+  salePrice?: number
   quantity: number
-  totalPrice: number
-  weightKg: number
+  totalPrice?: number
+  lineTotal?: number
+  weightKg?: number
+  isInStock?: boolean
+  availableStock?: number
 }
 
 export interface CartDto {
@@ -196,6 +207,40 @@ export interface OrderConfirmationDto {
   createdAtUtc: string
 }
 
+export interface PaymentVerificationResponseDto {
+  isSuccess: boolean
+  paymentId: string
+  trackingNumber: string
+  status: string
+  orderNumber: string
+  orderId?: string
+  referenceNumber?: string
+  maskedCardNumber?: string
+  errorMessage?: string
+  amount?: number
+  gatewayName?: string
+  gatewayDisplayName?: string
+}
+
+export interface PaymentDto {
+  id: string
+  orderId: string
+  orderNumber: string
+  amount: number
+  amountRefunded: number
+  currency: string
+  status: string
+  providerName: string
+  trackingNumber: string
+  referenceNumber?: string
+  authorityToken?: string
+  maskedCardNumber?: string
+  cardHolderName?: string
+  failureReason?: string
+  paidAtUtc?: string
+  createdAtUtc: string
+}
+
 export interface OrderSummaryDto {
   id: string
   orderNumber: string
@@ -208,11 +253,12 @@ export interface OrderSummaryDto {
 
 export interface OrderItemDto {
   id: string
-  variantId: string
+  productVariantId: string
+  productId: string
   productName: string
-  productSlug: string
-  sku: string
+  variantSku: string
   unitPrice: number
+  discountAmount: number
   quantity: number
   totalPrice: number
 }
@@ -221,7 +267,7 @@ export interface OrderDetailDto {
   id: string
   orderNumber: string
   status: string
-  paymentStatus: string
+  paymentStatus?: string
   subtotal: number
   shippingFee: number
   taxAmount: number
@@ -237,6 +283,12 @@ export interface OrderDetailDto {
 }
 
 // Auth types
+export interface SendOtpResponseDto {
+  phoneNumber: string
+  expiresInSeconds: number
+  message: string
+}
+
 export interface CurrentUserDto {
   id: string
   email: string
@@ -352,4 +404,46 @@ export interface StorefrontSitemapItemDto {
   priority: number
   changeFrequency: string
   lastModifiedUtc: string
+}
+
+export interface StorefrontArticleSummaryDto {
+  id: string
+  title: string
+  slug: string
+  summary: string
+  featuredImageUrl?: string
+  imageAlt?: string
+  category: string
+  tags?: string
+  author: string
+  readingTimeMinutes: number
+  publishedAtUtc: string
+  viewCount: number
+  language: string
+}
+
+export interface StorefrontArticleDetailDto {
+  id: string
+  title: string
+  slug: string
+  summary: string
+  content: string
+  featuredImageUrl?: string
+  imageAlt?: string
+  category: string
+  tags?: string
+  author: string
+  readingTimeMinutes: number
+  publishedAtUtc: string
+  metaTitle?: string
+  metaDescription?: string
+  canonicalUrl?: string
+  language: string
+  viewCount: number
+  relatedArticles: StorefrontArticleSummaryDto[]
+}
+
+export interface StorefrontArticleCategoryDto {
+  name: string
+  count: number
 }

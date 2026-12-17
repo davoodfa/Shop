@@ -133,3 +133,52 @@ public class LandingPageConfiguration : IEntityTypeConfiguration<LandingPage>
         builder.HasIndex(l => new { l.Slug, l.Language }).IsUnique();
     }
 }
+
+public class ArticleConfiguration : IEntityTypeConfiguration<Article>
+{
+    public void Configure(EntityTypeBuilder<Article> builder)
+    {
+        builder.ToTable("Articles");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+
+        builder.Property(a => a.Title).IsRequired().HasMaxLength(400);
+        builder.Property(a => a.Slug).IsRequired().HasMaxLength(300);
+        builder.Property(a => a.Summary).HasMaxLength(1500);
+        builder.Property(a => a.Content).IsRequired();
+        builder.Property(a => a.FeaturedImageUrl).HasMaxLength(1000);
+        builder.Property(a => a.ImageAlt).HasMaxLength(400);
+        builder.Property(a => a.Category).IsRequired().HasMaxLength(100);
+        builder.Property(a => a.Tags).HasMaxLength(500);
+        builder.Property(a => a.Author).IsRequired().HasMaxLength(150);
+        builder.Property(a => a.Language).IsRequired().HasMaxLength(10);
+        builder.Property(a => a.MetaTitle).HasMaxLength(300);
+        builder.Property(a => a.MetaDescription).HasMaxLength(1000);
+        builder.Property(a => a.CanonicalUrl).HasMaxLength(500);
+
+        builder.HasIndex(a => new { a.Slug, a.Language }).IsUnique();
+        builder.HasIndex(a => new { a.Status, a.Language, a.PublishedAtUtc });
+        builder.HasIndex(a => new { a.Category, a.Language });
+    }
+}
+
+public class MediaAssetConfiguration : IEntityTypeConfiguration<MediaAsset>
+{
+    public void Configure(EntityTypeBuilder<MediaAsset> builder)
+    {
+        builder.ToTable("MediaAssets");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).ValueGeneratedNever();
+
+        builder.Property(m => m.FileName).IsRequired().HasMaxLength(300);
+        builder.Property(m => m.StorageFileName).IsRequired().HasMaxLength(300);
+        builder.Property(m => m.FileUrl).IsRequired().HasMaxLength(1000);
+        builder.Property(m => m.ContentType).IsRequired().HasMaxLength(100);
+        builder.Property(m => m.Title).HasMaxLength(300);
+        builder.Property(m => m.AltText).HasMaxLength(500);
+        builder.Property(m => m.Folder).IsRequired().HasMaxLength(100);
+
+        builder.HasIndex(m => m.FileUrl).IsUnique();
+        builder.HasIndex(m => new { m.Folder, m.CreatedAtUtc });
+    }
+}

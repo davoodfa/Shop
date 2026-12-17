@@ -302,5 +302,84 @@ public class DemoDataPurgeAndSetupIntegrationTests : IClassFixture<CustomWebAppl
         var bootstrap = await context.StoreBootstrapStates.OrderByDescending(b => b.CreatedAtUtc).FirstOrDefaultAsync();
         bootstrap!.Status.Should().Be(BootstrapStatus.CustomStore);
         bootstrap.SetupStatus.Should().Be(StoreSetupStatus.Published);
+
+        // Verify synced entities exist in real modules
+        var warehouse = await context.Warehouses.FirstOrDefaultAsync(w => w.Code == "WH-ORG-01");
+        warehouse.Should().NotBeNull();
+        warehouse!.IsDefault.Should().BeTrue();
+        warehouse.Name.Should().Be("انبار مرکزی ارگانیک");
+
+        var gateway = await context.PaymentGateways.FirstOrDefaultAsync(g => g.ProviderType == "ZarinPal");
+        gateway.Should().NotBeNull();
+        gateway!.MerchantId.Should().Be("11111111-2222-3333-4444-555555555555");
+
+        var heroBanner = await context.Banners.FirstOrDefaultAsync(b => b.Slot == "HomeHero" && b.Title == "فروشگاه ارگانیک سلامت");
+        heroBanner.Should().NotBeNull();
+
+        var rootSeo = await context.SeoMetadata.FirstOrDefaultAsync(m => m.RoutePattern == "/" && m.Language == "fa");
+        rootSeo.Should().NotBeNull();
+        rootSeo!.Title.Should().Be("فروشگاه ارگانیک سلامت | خرید مستقیم محصولات طبیعی");
+
+        // Verify public storefront settings endpoint reflects saved setup
+        var publicRes = await _client.GetAsync("/api/v1/storefront/settings");
+        publicRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var publicData = await publicRes.Content.ReadFromJsonAsync<ApiResponse<PublicStoreSettingsDto>>();
+        publicData!.Data!.StoreName.Should().Be("فروشگاه ارگانیک سلامت");
+        publicData.Data.Currency.Should().Be("TOMAN");
+        publicData.Data.DisplayCurrencyUnit.Should().Be("تومان");
+        publicData.Data.IsStorePublished.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Scenario8_StoreSetup_RejectsPlaceholderMerchant_AndImportsCsvWithStock()
+    {
+        var token = await GetAdminTokenAsync();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // Reject placeholder merchantId
+        var badPayRes = await _client.PostAsJsonAsync("/api/v1/admin/store-setup/step/6", new
+        {
+            provider = "ZarinPal",
+            merchantId = "00000000-0000-0000-0000-000000000000",
+            isSandbox = true,
+            isActive = true
+        });
+        badPayRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Ensure default warehouse exists before CSV import
+        await _client.PostAsJsonAsync("/api/v1/admin/store-setup/step/4", new
+        {
+            defaultWarehouseName = "انبار مرکزی تست",
+            defaultWarehouseCode = "WH-CSV-01",
+            defaultLowStockThreshold = 5,
+            notifyOnLowStock = true
+        });
+
+        // Import CSV with quoted commas, duplicate SKU, and initial stock
+        var csv = "name,slug,price,sku,category,stock\n" +
+                  "\"عسل طبیعی، کوهستان\",raw-mountain-honey,450000,SKU-HONEY-01,عسل و فرآورده‌ها,25\n" +
+                  "\"شیره انگور، سنتی\",grape-syrup,180000,SKU-HONEY-01,عسل و فرآورده‌ها,10\n" +
+                  "\"روغن زیتون بکر\",virgin-olive-oil,320000,SKU-OLIVE-01,روغن‌های طبیعی,15\n";
+
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse("text/csv");
+        content.Add(fileContent, "file", "catalog.csv");
+
+        var importRes = await _client.PostAsync("/api/v1/admin/store-setup/import-catalog", content);
+        importRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var importData = await importRes.Content.ReadFromJsonAsync<ApiResponse<int>>();
+        importData!.Data.Should().Be(2); // 3rd row skipped due to duplicate SKU
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+        var honey = await context.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Slug == "raw-mountain-honey");
+        honey.Should().NotBeNull();
+        honey!.Name.Should().Be("عسل طبیعی، کوهستان");
+
+        var honeyVariantId = honey.Variants.First().Id;
+        var stockItem = await context.StockItems.FirstOrDefaultAsync(si => si.ProductVariantId == honeyVariantId);
+        stockItem.Should().NotBeNull();
+        stockItem!.QuantityOnHand.Should().Be(25);
     }
 }

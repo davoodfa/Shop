@@ -1,8 +1,11 @@
+using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shop.Api.Common;
 using Shop.Application.Common;
+using Shop.Application.Modules.Bootstrap;
 using Shop.Domain.Modules.Seo;
 using Shop.Infrastructure.Persistence;
 
@@ -13,18 +16,12 @@ namespace Shop.Api.Controllers.Admin;
 public class AdminSeoController : ApiController
 {
     private readonly ShopDbContext _context;
+    private readonly IStoreSetupService _storeSetupService;
 
-    private static SeoGlobalSettingsDto _globalSettings = new(
-        SiteTitle: "فروشگاه اینترنتی مدرن",
-        TitleTemplate: "%s | فروشگاه اینترنتی مدرن",
-        DefaultMetaDescription: "پلتفرم جامع خرید آنلاین انواع کالای اصل با ارسال اکسپرس و تضمین بازگشت وجه.",
-        CanonicalDomain: "http://localhost:3000",
-        RobotsIndexEnabled: true,
-        SitemapAutoUpdate: true);
-
-    public AdminSeoController(ShopDbContext context)
+    public AdminSeoController(ShopDbContext context, IStoreSetupService storeSetupService)
     {
         _context = context;
+        _storeSetupService = storeSetupService;
     }
 
     // ==========================================
@@ -33,17 +30,38 @@ public class AdminSeoController : ApiController
 
     [HttpGet("settings")]
     [ProducesResponseType(typeof(ApiResponse<SeoGlobalSettingsDto>), StatusCodes.Status200OK)]
-    public ActionResult GetSeoSettings()
+    public async Task<ActionResult> GetSeoSettings(CancellationToken cancellationToken = default)
     {
-        return HandleResult(Result.Success(_globalSettings));
+        var pub = await _storeSetupService.GetPublicSettingsAsync(cancellationToken);
+        var siteTitle = pub.SiteTitle ?? pub.StoreName;
+        var globalTemplate = await _context.SeoTemplates
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.EntityType == "Global" && t.Language == "fa", cancellationToken);
+
+        var dto = new SeoGlobalSettingsDto(
+            SiteTitle: siteTitle,
+            TitleTemplate: globalTemplate?.TitlePattern ?? $"%s | {siteTitle}",
+            DefaultMetaDescription: pub.MetaDescription ?? "پلتفرم جامع خرید آنلاین انواع کالای اصل با ارسال اکسپرس و تضمین بازگشت وجه.",
+            CanonicalDomain: pub.CanonicalDomain ?? "http://localhost:3000",
+            RobotsIndexEnabled: true,
+            SitemapAutoUpdate: true);
+
+        return HandleResult(Result.Success(dto));
     }
 
     [HttpPut("settings")]
     [ProducesResponseType(typeof(ApiResponse<SeoGlobalSettingsDto>), StatusCodes.Status200OK)]
-    public ActionResult UpdateSeoSettings([FromBody] SeoGlobalSettingsDto request)
+    public async Task<ActionResult> UpdateSeoSettings([FromBody] SeoGlobalSettingsDto request, CancellationToken cancellationToken = default)
     {
-        _globalSettings = request;
-        return HandleResult(Result.Success(_globalSettings));
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? Guid.Empty.ToString();
+        var seoPayload = JsonSerializer.SerializeToElement(new StoreSeoConfig(
+            SiteTitle: request.SiteTitle,
+            MetaDescription: request.DefaultMetaDescription,
+            DefaultKeywords: null,
+            CanonicalDomain: request.CanonicalDomain));
+
+        await _storeSetupService.SaveStepDataAsync(8, seoPayload, userId, cancellationToken);
+        return HandleResult(Result.Success(request));
     }
 
     // ==========================================

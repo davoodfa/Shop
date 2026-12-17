@@ -7,8 +7,8 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 
-const email = ref('admin@shop.local')
-const password = ref('Admin@123456')
+const email = ref('')
+const password = ref('')
 const showPassword = ref(false)
 const isLoading = ref(false)
 const errorMessage = ref('')
@@ -35,11 +35,11 @@ const handleLogin = async () => {
       <v-col cols="12" sm="8" md="5" lg="4">
         <v-card elevation="8" rounded="xl" class="pa-6">
           <div class="text-center mb-6">
-            <v-avatar color="primary" size="64" class="mb-3">
-              <v-icon color="white" size="36" icon="mdi-shield-lock"></v-icon>
+            <v-avatar color="white" size="76" class="mb-3 elevation-2 pa-1">
+              <v-img src="/logo.png" alt="هایپر پروتئین طبیعت" cover></v-img>
             </v-avatar>
             <h1 class="text-h5 font-weight-black text-slate-800">ورود به پنل مدیریت</h1>
-            <p class="text-caption text-grey-darken-1 mt-1">سامانه متمرکز مدیریت فروشگاه آنلاین</p>
+            <p class="text-caption text-grey-darken-1 mt-1">هایپر پروتئین طبیعت</p>
           </div>
 
           <v-alert

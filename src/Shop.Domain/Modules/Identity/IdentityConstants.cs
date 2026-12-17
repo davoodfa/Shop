@@ -96,6 +96,13 @@ public static class Permissions
         public const string View = "reports.view";
     }
 
+    public static class Notifications
+    {
+        public const string View = "notifications.view";
+        public const string Manage = "notifications.manage";
+        public const string Send = "notifications.send";
+    }
+
     public static IReadOnlyList<string> All => new[]
     {
         Catalog.View,
@@ -117,6 +124,9 @@ public static class Permissions
         Users.Manage,
         RolesManagement.Manage,
         Settings.Manage,
-        Reports.View
+        Reports.View,
+        Notifications.View,
+        Notifications.Manage,
+        Notifications.Send
     };
 }

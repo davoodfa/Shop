@@ -2,6 +2,30 @@ using FluentValidation;
 
 namespace Shop.Application.Modules.Identity;
 
+public class SendOtpRequestValidator : AbstractValidator<SendOtpRequestDto>
+{
+    public SendOtpRequestValidator()
+    {
+        RuleFor(x => x.PhoneNumber)
+            .NotEmpty().WithMessage("شماره موبایل الزامی است.")
+            .Matches(@"^(?:0|\+98)?9\d{9}$").WithMessage("فرمت شماره موبایل نامعتبر است (مثال: 09123456789).");
+    }
+}
+
+public class VerifyOtpRequestValidator : AbstractValidator<VerifyOtpRequestDto>
+{
+    public VerifyOtpRequestValidator()
+    {
+        RuleFor(x => x.PhoneNumber)
+            .NotEmpty().WithMessage("شماره موبایل الزامی است.")
+            .Matches(@"^(?:0|\+98)?9\d{9}$").WithMessage("فرمت شماره موبایل نامعتبر است (مثال: 09123456789).");
+
+        RuleFor(x => x.Code)
+            .NotEmpty().WithMessage("کد یکبار مصرف الزامی است.")
+            .Length(5, 6).WithMessage("کد تأیید باید ۵ یا ۶ رقمی باشد.");
+    }
+}
+
 public class RegisterRequestValidator : AbstractValidator<RegisterRequestDto>
 {
     public RegisterRequestValidator()

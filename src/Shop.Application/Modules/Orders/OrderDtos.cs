@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Shop.Application.Common;
 using Shop.Domain.Modules.Orders;
+using Shop.Domain.Modules.Payments;
 
 namespace Shop.Application.Modules.Orders;
 
@@ -164,7 +165,7 @@ public record OrderSummaryDto(
     OrderStatus Status,
     decimal TotalAmount,
     string Currency,
-    int TotalItems,
+    int ItemsCount,
     DateTime CreatedAtUtc);
 
 public record OrderDetailDto(
@@ -192,7 +193,8 @@ public record OrderDetailDto(
     IReadOnlyList<OrderNoteDto>? OrderNotes = null,
     string? ShippingCarrier = null,
     string? TrackingNumber = null,
-    string? TrackingUrl = null);
+    string? TrackingUrl = null,
+    PaymentStatus? PaymentStatus = null);
 
 public record OrderCancellationDto(
     string Reason,

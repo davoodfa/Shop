@@ -5,6 +5,7 @@ using FluentAssertions;
 using Shop.Api.Common;
 using Shop.Api.Controllers.Admin;
 using Shop.Api.Controllers.Storefront;
+using Shop.Application.Common;
 using Shop.Application.Modules.Identity;
 using Xunit;
 
@@ -185,5 +186,94 @@ public class CmsAndSeoIntegrationTests : IClassFixture<CustomWebApplicationFacto
         resolveResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var resolveResult = await resolveResponse.Content.ReadFromJsonAsync<ApiResponse<StorefrontRedirectDto>>();
         resolveResult!.Data!.TargetPath.Should().Be("/products");
+    }
+
+    [Fact]
+    public async Task AdminCms_ArticleLifecycle_CreateEditPublishDelete_ShouldSucceed()
+    {
+        var token = await GetAdminTokenAsync();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var slug = $"test-article-{Guid.NewGuid():N}"[..16];
+        var createRequest = new CreateArticleRequestDto(
+            Title: "مقاله تستی مدیریت محتوا",
+            Slug: slug,
+            Summary: "چکیده مقاله تستی",
+            Content: "<h2>عنوان آزمایشی</h2><p>متن کامل مقاله برای تست یکپارچگی</p>",
+            FeaturedImageUrl: "/uploads/articles/guide-rice.webp",
+            ImageAlt: "تصویر مقاله تستی",
+            Category: "خواربار و غلات",
+            Tags: "تست, مقاله",
+            Author: "کارشناس تست",
+            ReadingTimeMinutes: 5,
+            Status: Shop.Domain.Modules.Cms.ArticleStatus.Draft,
+            PublishedAtUtc: null,
+            MetaTitle: "متاتایتل تستی",
+            MetaDescription: "متادیسکریپشن تستی",
+            CanonicalUrl: null,
+            Language: "fa");
+
+        var createResponse = await _client.PostAsJsonAsync("/api/v1/admin/cms/articles", createRequest);
+        createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var createResult = await createResponse.Content.ReadFromJsonAsync<ApiResponse<AdminArticleDetailDto>>();
+        createResult!.Data!.Slug.Should().Be(slug);
+        createResult.Data.Status.Should().Be(Shop.Domain.Modules.Cms.ArticleStatus.Draft);
+        var articleId = createResult.Data.Id;
+
+        // Verify Draft does not appear in Storefront public query
+        var publicLookupDraft = await _client.GetAsync($"/api/v1/storefront/cms/articles/{slug}");
+        publicLookupDraft.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Publish Article via PATCH status
+        var publishResponse = await _client.PatchAsJsonAsync($"/api/v1/admin/cms/articles/{articleId}/status", new SetArticleStatusRequestDto(Shop.Domain.Modules.Cms.ArticleStatus.Published, DateTime.UtcNow));
+        publishResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Verify it now appears in Storefront detail
+        var publicLookupPublished = await _client.GetAsync($"/api/v1/storefront/cms/articles/{slug}");
+        publicLookupPublished.StatusCode.Should().Be(HttpStatusCode.OK);
+        var pubResult = await publicLookupPublished.Content.ReadFromJsonAsync<ApiResponse<StorefrontArticleDetailDto>>();
+        pubResult!.Data!.Title.Should().Be("مقاله تستی مدیریت محتوا");
+        pubResult.Data.RelatedArticles.Should().NotBeNull();
+
+        // Delete article
+        var deleteResponse = await _client.DeleteAsync($"/api/v1/admin/cms/articles/{articleId}");
+        deleteResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Verify 404 after delete
+        var afterDelete = await _client.GetAsync($"/api/v1/storefront/cms/articles/{slug}");
+        afterDelete.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task StorefrontCms_GetSeededArticles_ShouldReturnFourArticles()
+    {
+        var response = await _client.GetAsync("/api/v1/storefront/cms/articles?pageSize=10&lang=fa");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<PagedList<StorefrontArticleSummaryDto>>>();
+        result.Should().NotBeNull();
+        result!.IsSuccess.Should().BeTrue();
+        result.Data!.Items.Should().HaveCountGreaterOrEqualTo(4);
+
+        // Verify specific seeded slugs
+        var slugs = result.Data.Items.Select(a => a.Slug).ToList();
+        slugs.Should().Contain("guide-rice");
+        slugs.Should().Contain("guide-salmon");
+        slugs.Should().Contain("guide-vegetables");
+        slugs.Should().Contain("guide-breakfast");
+    }
+
+    [Fact]
+    public async Task StorefrontSeo_Sitemap_ShouldIncludeArticlesAndBlog()
+    {
+        var response = await _client.GetAsync("/api/v1/storefront/seo/sitemap");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<IReadOnlyList<StorefrontSitemapItemDto>>>();
+        result.Should().NotBeNull();
+        result!.IsSuccess.Should().BeTrue();
+
+        result.Data!.Any(i => i.Url == "/blog").Should().BeTrue();
+        result.Data.Any(i => i.Url == "/blog/guide-rice").Should().BeTrue();
+        result.Data.Any(i => i.Url == "/blog/guide-salmon").Should().BeTrue();
     }
 }

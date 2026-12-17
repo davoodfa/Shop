@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
 import { api, notify, type PagedList } from '@/services/api'
+import AdminPageHeader from '@/components/common/AdminPageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 interface ReviewItem {
   id: string
@@ -24,11 +28,21 @@ const pageNumber = ref(1)
 const pageSize = ref(15)
 const totalCount = ref(0)
 
+const breadcrumbs = [
+  { title: 'پیشخوان', to: '/dashboard' },
+  { title: 'نظرات مشتریان', to: '/reviews' }
+]
+
 // Rejection dialog
 const isRejectDialogOpen = ref(false)
 const activeReview = ref<ReviewItem | null>(null)
 const rejectionReason = ref('')
 const isSubmitting = ref(false)
+
+// Delete confirm dialog
+const isDeleteDialogOpen = ref(false)
+const itemToDelete = ref<ReviewItem | null>(null)
+const isDeleting = ref(false)
 
 const loadData = async () => {
   isLoading.value = true
@@ -60,7 +74,7 @@ onMounted(() => loadData())
 const approveReview = async (item: ReviewItem) => {
   try {
     await api.put(`/api/v1/admin/reviews/${item.id}/status`, { status: 'Approved' })
-    notify('نظر خریدار با موفقیت تأیید و منتشر گردید.', 'success')
+    notify('نظر خریدار با موفقیت تأیید و در فروشگاه منتشر شد.', 'success')
     await loadData()
   } catch (err: any) {
     notify(err.message || 'خطا در تأیید نظر', 'error')
@@ -79,9 +93,9 @@ const confirmReject = async () => {
   try {
     await api.put(`/api/v1/admin/reviews/${activeReview.value.id}/status`, {
       status: 'Rejected',
-      rejectionReason: rejectionReason.value.trim() || 'عدم رعایت قوانین و مقررات ثبت نظر'
+      rejectionReason: rejectionReason.value.trim() || 'عدم رعایت قوانین و مقررات ثبت دیدگاه'
     })
-    notify('نظر خریدار رد گردید.', 'info')
+    notify('دیدگاه خریدار رد گردید.', 'info')
     isRejectDialogOpen.value = false
     await loadData()
   } catch (err: any) {
@@ -91,20 +105,34 @@ const confirmReject = async () => {
   }
 }
 
-const deleteReview = async (item: ReviewItem) => {
-  if (!confirm(`آیا از حذف کامل این دیدگاه اطمینان دارید؟`)) return
+const confirmDeleteReview = (item: ReviewItem) => {
+  itemToDelete.value = item
+  isDeleteDialogOpen.value = true
+}
+
+const executeDelete = async () => {
+  if (!itemToDelete.value) return
+  isDeleting.value = true
   try {
-    await api.delete(`/api/v1/admin/reviews/${item.id}`)
-    notify('دیدگاه حذف گردید.', 'success')
+    await api.delete(`/api/v1/admin/reviews/${itemToDelete.value.id}`)
+    notify('دیدگاه با موفقیت حذف گردید.', 'success')
+    isDeleteDialogOpen.value = false
+    itemToDelete.value = null
     await loadData()
   } catch (err: any) {
     notify(err.message || 'خطا در حذف دیدگاه', 'error')
+  } finally {
+    isDeleting.value = false
   }
 }
 
 const formatDate = (iso: string) => {
   try {
-    return new Date(iso).toLocaleDateString('fa-IR')
+    return new Date(iso).toLocaleDateString('fa-IR', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    })
   } catch {
     return iso
   }
@@ -112,140 +140,212 @@ const formatDate = (iso: string) => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="d-flex align-center justify-space-between mb-4">
-      <div>
-        <h1 class="text-h5 font-weight-black text-slate-800">نظرات و دیدگاه‌های خریداران</h1>
-        <p class="text-caption text-grey">بررسی، بازبینی، تأیید، رد و مدیریت نظرات مشتریان پیرامون محصولات</p>
-      </div>
+  <div class="reviews-view">
+    <!-- Header -->
+    <AdminPageHeader
+      title="نظرات و دیدگاه‌های خریداران"
+      description="بررسی کیفی، بازبینی و مدیریت دیدگاه‌ها و امتیازات کاربران برای محصولات"
+      :breadcrumbs="breadcrumbs"
+      :count="totalCount"
+      count-label="دیدگاه"
+    >
+      <template #actions>
+        <v-btn-toggle
+          v-model="selectedStatus"
+          color="primary"
+          mandatory
+          density="compact"
+          rounded="lg"
+          variant="outlined"
+        >
+          <v-btn value="All" class="px-3 text-caption font-weight-medium">همه</v-btn>
+          <v-btn value="Pending" class="px-3 text-caption font-weight-medium">در انتظار بررسی</v-btn>
+          <v-btn value="Approved" class="px-3 text-caption font-weight-medium">تأیید شده</v-btn>
+          <v-btn value="Rejected" class="px-3 text-caption font-weight-medium">رد شده</v-btn>
+        </v-btn-toggle>
+      </template>
+    </AdminPageHeader>
 
-      <v-btn-toggle v-model="selectedStatus" color="primary" mandatory density="compact" rounded="xl">
-        <v-btn value="All">همه</v-btn>
-        <v-btn value="Pending">در انتظار بررسی</v-btn>
-        <v-btn value="Approved">تأیید شده</v-btn>
-        <v-btn value="Rejected">رد شده</v-btn>
-      </v-btn-toggle>
-    </div>
-
-    <v-card elevation="2" rounded="xl">
-      <v-table hover density="comfortable">
+    <!-- Table -->
+    <div class="fm-card fm-table-wrapper">
+      <table class="fm-table">
         <thead>
           <tr>
-            <th class="text-right">محصول</th>
-            <th class="text-right">خریدار</th>
-            <th class="text-right">امتیاز</th>
-            <th class="text-right">عنوان و متن نظر</th>
-            <th class="text-right">وضعیت</th>
-            <th class="text-right">تاریخ</th>
+            <th class="text-right">محصول مربوطه</th>
+            <th class="text-right">کاربر نظر دهنده</th>
+            <th class="text-center">امتیاز</th>
+            <th class="text-right">دیدگاه و ارزیابی</th>
+            <th class="text-center">وضعیت انتشار</th>
+            <th class="text-right">تاریخ ثبت</th>
             <th class="text-center">عملیات</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="isLoading">
-            <td colspan="7" class="text-center py-6">در حال بارگذاری...</td>
+
+        <tbody v-if="isLoading">
+          <LoadingSkeleton :rows="5" :cols="7" />
+        </tbody>
+
+        <tbody v-else-if="reviews.length === 0">
+          <tr>
+            <td colspan="7" class="pa-0">
+              <EmptyState
+                title="نظری یافت نشد"
+                description="هیچ دیدگاهی در این وضعیت فیلتر شده وجود ندارد."
+              />
+            </td>
           </tr>
-          <tr v-else-if="reviews.length === 0">
-            <td colspan="7" class="text-center py-6 text-grey">نظری برای این فیلتر یافت نشد.</td>
-          </tr>
+        </tbody>
+
+        <tbody v-else>
           <tr v-for="r in reviews" :key="r.id">
+            <!-- Product -->
             <td>
-              <div class="font-weight-bold">{{ r.productName }}</div>
-              <div class="text-caption text-grey">شناسه: {{ r.productId.substring(0, 8) }}...</div>
-            </td>
-            <td>
-              <div class="font-weight-medium">{{ r.customerName }}</div>
-              <v-chip v-if="r.isVerifiedPurchase" size="x-small" color="primary" variant="flat" class="mt-1">
-                <v-icon start icon="mdi-check-decagram" size="12"></v-icon>
-                خریدار واقعی
-              </v-chip>
-            </td>
-            <td>
-              <div class="d-flex align-center gap-1">
-                <v-rating :model-value="r.rating" color="amber-darken-2" density="compact" size="small" readonly></v-rating>
-                <span class="text-caption font-weight-bold">({{ r.rating }})</span>
+              <div class="d-flex flex-column">
+                <span class="font-weight-bold text-slate-800">{{ r.productName }}</span>
+                <span class="text-caption font-mono text-slate-400">#{{ r.productId.slice(0, 8) }}</span>
               </div>
             </td>
+
+            <!-- Customer -->
             <td>
-              <div v-if="r.title" class="font-weight-bold text-caption text-slate-800">{{ r.title }}</div>
-              <div class="text-caption text-slate-600 line-clamp-2 max-w-sm">{{ r.comment }}</div>
-              <div v-if="r.rejectionReason" class="text-caption text-error font-italic mt-1">
-                علت رد: {{ r.rejectionReason }}
+              <div class="d-flex align-center gap-2">
+                <span class="font-weight-medium text-slate-700">{{ r.customerName }}</span>
+                <v-chip v-if="r.isVerifiedPurchase" size="x-small" color="success" variant="tonal">
+                  خریدار واقعی
+                </v-chip>
               </div>
             </td>
-            <td>
-              <v-chip size="small" :color="r.status === 'Approved' ? 'success' : (r.status === 'Pending' ? 'warning' : 'error')" variant="tonal">
-                {{ r.status === 'Approved' ? 'تأیید شده' : (r.status === 'Pending' ? 'در انتظار بررسی' : 'رد شده') }}
-              </v-chip>
-            </td>
-            <td class="text-caption">{{ formatDate(r.createdAtUtc) }}</td>
+
+            <!-- Rating -->
             <td class="text-center">
-              <div class="d-flex align-center justify-center gap-1">
+              <div class="d-inline-flex align-center gap-1 font-mono text-amber-darken-3 font-weight-bold text-caption">
+                <v-icon icon="mdi-star" size="14" color="amber-darken-3"></v-icon>
+                <span>{{ r.rating }}</span>
+              </div>
+            </td>
+
+            <!-- Comment -->
+            <td style="max-width: 380px;">
+              <div v-if="r.title" class="font-weight-bold text-caption text-slate-800 mb-1">{{ r.title }}</div>
+              <p class="text-caption text-slate-600 mb-0 text-truncate" style="white-space: normal;">
+                {{ r.comment }}
+              </p>
+              <div v-if="r.rejectionReason" class="text-caption text-error font-italic mt-1">
+                دلیل رد: {{ r.rejectionReason }}
+              </div>
+            </td>
+
+            <!-- Status -->
+            <td class="text-center">
+              <v-chip
+                size="small"
+                variant="tonal"
+                :color="r.status === 'Approved' ? 'success' : (r.status === 'Pending' ? 'warning' : 'error')"
+                class="font-weight-medium"
+              >
+                {{ r.status === 'Approved' ? 'تأیید و منتشر' : (r.status === 'Pending' ? 'در انتظار بررسی' : 'رد شده') }}
+              </v-chip>
+            </td>
+
+            <!-- Date -->
+            <td>
+              <span class="text-caption text-slate-500">{{ formatDate(r.createdAtUtc) }}</span>
+            </td>
+
+            <!-- Actions -->
+            <td class="text-center">
+              <div class="d-inline-flex align-center gap-1">
                 <v-btn
                   v-if="r.status !== 'Approved'"
                   icon="mdi-check"
-                  size="small"
-                  variant="text"
+                  size="x-small"
+                  variant="tonal"
                   color="success"
+                  title="تأیید و انتشار"
                   @click="approveReview(r)"
-                  title="تأیید و انتشار نظر"
                 ></v-btn>
                 <v-btn
                   v-if="r.status !== 'Rejected'"
                   icon="mdi-close"
-                  size="small"
-                  variant="text"
+                  size="x-small"
+                  variant="tonal"
                   color="warning"
-                  @click="openRejectDialog(r)"
                   title="رد نظر"
+                  @click="openRejectDialog(r)"
                 ></v-btn>
                 <v-btn
                   icon="mdi-delete-outline"
-                  size="small"
+                  size="x-small"
                   variant="text"
                   color="error"
-                  @click="deleteReview(r)"
                   title="حذف دیدگاه"
+                  @click="confirmDeleteReview(r)"
                 ></v-btn>
               </div>
             </td>
           </tr>
         </tbody>
-      </v-table>
+      </table>
 
       <!-- Pagination -->
-      <div v-if="totalCount > pageSize" class="pa-4 d-flex justify-center border-t">
+      <div v-if="totalCount > pageSize" class="pa-4 d-flex justify-center border-t border-slate-100">
         <v-pagination
           v-model="pageNumber"
           :length="Math.ceil(totalCount / pageSize)"
           total-visible="5"
-          density="compact"
-          rounded="circle"
+          density="comfortable"
+          rounded="lg"
         ></v-pagination>
       </div>
-    </v-card>
+    </div>
 
     <!-- Reject Reason Dialog -->
     <v-dialog v-model="isRejectDialogOpen" max-width="500">
-      <v-card rounded="xl" class="pa-4">
-        <v-card-title class="font-weight-bold">علت رد نظر مشتری</v-card-title>
-        <v-card-text>
-          <p class="text-caption text-grey mb-3">
-            لطفاً دلیل عدم تأیید نظر را وارد کنید تا در صورت نیاز به مشتری اطلاع‌رسانی شود.
+      <v-card class="fm-card border-0 pa-6">
+        <v-card-title class="pa-0 mb-4 font-weight-bold text-h6 d-flex align-center justify-space-between">
+          <span>علت عدم تأیید نظر خریدار</span>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="isRejectDialogOpen = false"></v-btn>
+        </v-card-title>
+
+        <v-card-text class="pa-0">
+          <p class="text-caption text-slate-500 mb-3">
+            دلیل عدم تأیید نظر را جهت مستندسازی ثبت نمایید:
           </p>
           <v-textarea
             v-model="rejectionReason"
             label="علت رد نظر *"
             variant="outlined"
-            density="compact"
+            density="comfortable"
             rows="3"
-            placeholder="مثال: استفاده از ادبیات نامناسب، درج شماره تماس یا اطلاعات غیرمرتبط با محصول"
+            placeholder="مثال: درج شماره تلفن، ادبیات نامناسب، یا عدم تناسب با محصول"
           ></v-textarea>
+
+          <div class="d-flex align-center justify-end gap-2 mt-4">
+            <v-btn variant="text" @click="isRejectDialogOpen = false">انصراف</v-btn>
+            <v-btn color="error" :loading="isSubmitting" class="font-weight-bold" @click="confirmReject">
+              ثبت عدم تأیید
+            </v-btn>
+          </div>
         </v-card-text>
-        <v-card-actions class="justify-end">
-          <v-btn variant="text" @click="isRejectDialogOpen = false">انصراف</v-btn>
-          <v-btn color="error" :loading="isSubmitting" @click="confirmReject">ثبت عدم تأیید</v-btn>
-        </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- Delete Confirm Dialog -->
+    <ConfirmDialog
+      v-model="isDeleteDialogOpen"
+      title="حذف دائمی دیدگاه خریدار"
+      :message="`آیا از حذف کامل این دیدگاه از محصول «${itemToDelete?.productName}» اطمینان دارید؟ این عمل غیرقابل بازگشت است.`"
+      confirm-text="حذف دیدگاه"
+      confirm-color="error"
+      :loading="isDeleting"
+      @confirm="executeDelete"
+    />
   </div>
 </template>
+
+<style scoped>
+.reviews-view {
+  display: flex;
+  flex-direction: column;
+}
+</style>

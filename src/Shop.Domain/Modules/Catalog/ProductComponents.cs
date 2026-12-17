@@ -85,10 +85,16 @@ public class ProductVariant : Entity<Guid>, IConcurrencyToken, ISoftDeletable, I
 
     public void SyncAttributes(IEnumerable<Guid> attributeValueIds)
     {
-        _variantAttributes.Clear();
-        foreach (var id in attributeValueIds.Distinct())
+        var desired = attributeValueIds.Distinct().ToHashSet();
+
+        _variantAttributes.RemoveAll(va => !desired.Contains(va.AttributeValueId));
+
+        foreach (var id in desired)
         {
-            _variantAttributes.Add(new ProductVariantAttributeValue(Id, id));
+            if (_variantAttributes.All(va => va.AttributeValueId != id))
+            {
+                _variantAttributes.Add(new ProductVariantAttributeValue(Id, id));
+            }
         }
     }
 
@@ -173,6 +179,8 @@ public class ProductImage : Entity<Guid>, ISoftDeletable, IProvenanceEntity
 public class ProductSpecification : Entity<Guid>, ISoftDeletable
 {
     public Guid ProductId { get; private set; }
+    public Guid? AttributeId { get; private set; }
+    public Guid? AttributeValueId { get; private set; }
     public string Group { get; private set; } = "General";
     public string Name { get; private set; } = string.Empty;
     public string Value { get; private set; } = string.Empty;
@@ -184,6 +192,8 @@ public class ProductSpecification : Entity<Guid>, ISoftDeletable
     public string? DeletedBy { get; set; }
 
     public Product Product { get; private set; } = null!;
+    public ProductAttribute? Attribute { get; private set; }
+    public AttributeValue? AttributeValue { get; private set; }
 
     private ProductSpecification() { }
 
@@ -197,6 +207,20 @@ public class ProductSpecification : Entity<Guid>, ISoftDeletable
         Name = name.Trim();
         Value = value.Trim();
         DisplayOrder = displayOrder;
+    }
+
+    public ProductSpecification(
+        Guid id,
+        Guid productId,
+        Guid attributeId,
+        Guid attributeValueId,
+        string group,
+        string name,
+        string value,
+        int displayOrder = 0) : this(id, productId, group, name, value, displayOrder)
+    {
+        AttributeId = attributeId;
+        AttributeValueId = attributeValueId;
     }
 
     public void Update(string group, string name, string value, int displayOrder)

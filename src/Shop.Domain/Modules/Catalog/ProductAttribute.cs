@@ -2,17 +2,32 @@ using Shop.Domain.Common;
 
 namespace Shop.Domain.Modules.Catalog;
 
+public enum AttributeUsageType
+{
+    Both = 0,
+    Specification = 1,
+    Variant = 2
+}
+
 public class ProductAttribute : Entity<Guid>
 {
     public string Name { get; private set; } = string.Empty;
     public string DisplayName { get; private set; } = string.Empty;
+    public string Group { get; private set; } = "مشخصات کلی";
+    public AttributeUsageType UsageType { get; private set; } = AttributeUsageType.Both;
+    public int DisplayOrder { get; private set; } = 0;
 
     private readonly List<AttributeValue> _values = new();
     public IReadOnlyCollection<AttributeValue> Values => _values;
 
     private ProductAttribute() { }
 
-    public static ProductAttribute Create(string name, string displayName)
+    public static ProductAttribute Create(
+        string name,
+        string displayName,
+        string? group = null,
+        AttributeUsageType usageType = AttributeUsageType.Both,
+        int displayOrder = 0)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Attribute name is required.", nameof(name));
         if (string.IsNullOrWhiteSpace(displayName)) throw new ArgumentException("Display name is required.", nameof(displayName));
@@ -21,17 +36,28 @@ public class ProductAttribute : Entity<Guid>
         {
             Id = Guid.NewGuid(),
             Name = name.Trim(),
-            DisplayName = displayName.Trim()
+            DisplayName = displayName.Trim(),
+            Group = string.IsNullOrWhiteSpace(group) ? "مشخصات کلی" : group.Trim(),
+            UsageType = usageType,
+            DisplayOrder = displayOrder
         };
     }
 
-    public void Update(string name, string displayName)
+    public void Update(
+        string name,
+        string displayName,
+        string? group = null,
+        AttributeUsageType usageType = AttributeUsageType.Both,
+        int displayOrder = 0)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Attribute name is required.", nameof(name));
         if (string.IsNullOrWhiteSpace(displayName)) throw new ArgumentException("Display name is required.", nameof(displayName));
 
         Name = name.Trim();
         DisplayName = displayName.Trim();
+        Group = string.IsNullOrWhiteSpace(group) ? "مشخصات کلی" : group.Trim();
+        UsageType = usageType;
+        DisplayOrder = displayOrder;
     }
 
     public AttributeValue AddValue(string value, int displayOrder = 0)

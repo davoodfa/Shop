@@ -372,4 +372,72 @@ public class PaymentEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var adminNotes = (await getAdminNotesResp.Content.ReadFromJsonAsync<ApiResponse<IReadOnlyList<OrderNoteDto>>>())!.Data!;
         adminNotes.Should().HaveCount(2);
     }
+
+    [Fact]
+    public async Task RefundPaymentById_AndSearchFilters_ShouldWorkCorrectly()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var customerToken = await RegisterAndLoginCustomerAsync(suffix);
+        var adminToken = await GetAdminTokenAsync();
+
+        var (_, variantId) = await SetupProductWithStockAsync(suffix, price: 100m, initialStock: 5);
+        var shipping = await SetupShippingMethodAsync($"Ship {suffix}", cost: 10m);
+
+        var order = await PlaceTestOrderAsync(customerToken, variantId, shipping.Id, suffix);
+
+        // Initiate payment
+        var initReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/storefront/payments/orders/{order.OrderId}/initiate")
+        {
+            Content = JsonContent.Create(new InitiatePaymentRequestDto("Fake"))
+        };
+        initReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", customerToken);
+        var initResp = await _client.SendAsync(initReq);
+        var initData = (await initResp.Content.ReadFromJsonAsync<ApiResponse<PaymentInitiationResponseDto>>())!.Data!;
+
+        // Callback
+        var cbResp = await _client.GetAsync($"/api/v1/storefront/payments/callback/Fake?authority={initData.Authority}&status=OK");
+        cbResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cbData = (await cbResp.Content.ReadFromJsonAsync<ApiResponse<PaymentVerificationResponseDto>>())!.Data!;
+        cbData.IsSuccess.Should().BeTrue();
+        cbData.Amount.Should().Be(order.TotalAmount);
+
+        // Test filtering payments
+        var filterReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/admin/payments?search={order.OrderNumber}&status=Succeeded");
+        filterReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var filterResp = await _client.SendAsync(filterReq);
+        filterResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var pagedPayments = (await filterResp.Content.ReadFromJsonAsync<ApiResponse<Shop.Application.Common.PagedList<PaymentSummaryDto>>>())!.Data!;
+        pagedPayments.Items.Should().Contain(p => p.Id == initData.PaymentId);
+
+        // Partial refund via paymentId
+        var partialRefundReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/payments/{initData.PaymentId}/refund")
+        {
+            Content = JsonContent.Create(new RefundPaymentRequestDto(30m, "Partial refund for item defect"))
+        };
+        partialRefundReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var partialResp = await _client.SendAsync(partialRefundReq);
+        partialResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var partialResult = (await partialResp.Content.ReadFromJsonAsync<ApiResponse<PaymentRefundResponseDto>>())!.Data!;
+        partialResult.IsSuccess.Should().BeTrue();
+        partialResult.RefundedAmount.Should().Be(30m);
+
+        // Excessive refund should fail
+        var excessiveReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/payments/{initData.PaymentId}/refund")
+        {
+            Content = JsonContent.Create(new RefundPaymentRequestDto(order.TotalAmount, "Excessive refund attempt"))
+        };
+        excessiveReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var excessiveResp = await _client.SendAsync(excessiveReq);
+        excessiveResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Remaining refund
+        var remainingAmount = order.TotalAmount - 30m;
+        var fullRefundReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/admin/payments/{initData.PaymentId}/refund")
+        {
+            Content = JsonContent.Create(new RefundPaymentRequestDto(remainingAmount, "Remaining full refund"))
+        };
+        fullRefundReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var fullResp = await _client.SendAsync(fullRefundReq);
+        fullResp.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
 }

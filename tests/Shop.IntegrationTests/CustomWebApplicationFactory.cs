@@ -12,6 +12,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("UseInMemoryDatabase", "true");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _dbName);
         builder.UseSetting("JwtSettings:SecretKey", "ProductionSecureKeyECommerceSingleStoreMinimum32Characters!");
+        builder.UseSetting("Store:Currency", "USD");
         builder.UseEnvironment("Development");
     }
 }

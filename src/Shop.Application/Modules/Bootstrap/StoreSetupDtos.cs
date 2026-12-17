@@ -30,7 +30,9 @@ public record StoreIdentityConfig(
     string? ContactPhone,
     string? ContactEmail,
     string? Address,
-    string? Domain
+    string? Domain,
+    string? TopAnnouncementText = null,
+    string? ProductDeliveryText = null
 );
 
 public record StoreFinancialConfig(
@@ -57,10 +59,13 @@ public record StoreShippingConfig(
 );
 
 public record StorePaymentConfig(
-    string Provider, // "ZarinPal", "Sadad", "Manual"
+    string Provider, // "Zibal", "ZarinPal", "Sadad", "AsanPardakht", "Saman", "Mellat", "Parsian", "Manual"
     string MerchantId,
     bool IsSandbox,
-    bool IsActive
+    bool IsActive,
+    string? TerminalId = null,
+    string? ApiKey = null,
+    string? DisplayName = null
 );
 
 public record StoreHomepageConfig(
@@ -86,4 +91,29 @@ public record CategoryTemplateItem(
 
 public record StarterCategoriesRequest(
     string TemplateGroup // "grocery", "digital", "fashion", "general"
+);
+
+public record PublicStoreSettingsDto(
+    string StoreName,
+    string? Description,
+    string? LogoUrl,
+    string? FaviconUrl,
+    string? ContactPhone,
+    string? ContactEmail,
+    string? Address,
+    string? Domain,
+    string Currency,
+    string DisplayCurrencyUnit,
+    decimal VatRatePercentage,
+    bool PricesIncludeVat,
+    string? HeroTitle,
+    string? HeroSubtitle,
+    string? HeroBannerUrl,
+    string? SiteTitle,
+    string? MetaDescription,
+    string? DefaultKeywords,
+    string? CanonicalDomain,
+    bool IsStorePublished,
+    string? TopAnnouncementText = null,
+    string? ProductDeliveryText = null
 );

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { api, notify } from '@/services/api'
+import { useStoreSettingsStore } from '@/stores/storeSettings'
+
+const storeSettingsStore = useStoreSettingsStore()
 
 const form = ref({
   storeName: '',
@@ -10,7 +13,9 @@ const form = ref({
   currency: 'IRR',
   defaultWarehouse: 'انبار مرکزی تهران',
   taxPercentage: 9.0,
-  freeShippingThreshold: 2000000
+  freeShippingThreshold: 2000000,
+  topAnnouncementText: '',
+  productDeliveryText: ''
 })
 const isSaving = ref(false)
 
@@ -29,6 +34,7 @@ const handleSave = async () => {
   isSaving.value = true
   try {
     await api.put('/api/v1/admin/settings', form.value)
+    storeSettingsStore.setStoreName(form.value.storeName)
     notify('تنظیمات فروشگاه با موفقیت ذخیره گردید.', 'success')
   } catch (err: any) {
     notify(err.message || 'خطا در ذخیره تنظیمات', 'error')
@@ -54,7 +60,18 @@ const handleSave = async () => {
             <v-text-field v-model="form.storeName" label="نام رسمی فروشگاه *" variant="outlined" density="compact" required></v-text-field>
           </v-col>
           <v-col cols="12" sm="6">
-            <v-text-field v-model="form.currency" label="واحد پول پایه *" variant="outlined" density="compact" disabled></v-text-field>
+            <v-select
+              v-model="form.currency"
+              :items="[
+                { title: 'تومان (TOMAN)', value: 'TOMAN' },
+                { title: 'ریال ایران (IRR)', value: 'IRR' }
+              ]"
+              item-title="title"
+              item-value="value"
+              label="واحد پول پایه *"
+              variant="outlined"
+              density="compact"
+            ></v-select>
           </v-col>
           <v-col cols="12" sm="6">
             <v-text-field v-model="form.contactPhone" label="تلفن پشتیبانی *" variant="outlined" density="compact" required></v-text-field>
@@ -70,6 +87,26 @@ const handleSave = async () => {
           </v-col>
           <v-col cols="12" sm="6">
             <v-text-field v-model.number="form.freeShippingThreshold" label="حداقل سبد برای ارسال رایگان (تومان) *" type="number" variant="outlined" density="compact" required></v-text-field>
+          </v-col>
+          <v-col cols="12">
+            <v-text-field
+              v-model="form.topAnnouncementText"
+              label="متن نوار اطلاع‌رسانی بالای سایت"
+              placeholder="تحویل اکسپرس سوپرمارکتی زیر ۲ ساعت | تضمین ۱۰۰٪ طراوت و کیفیت مواد غذایی"
+              variant="outlined"
+              density="compact"
+              clearable
+            ></v-text-field>
+          </v-col>
+          <v-col cols="12">
+            <v-text-field
+              v-model="form.productDeliveryText"
+              label="متن باکس ارسال سریع در صفحه محصول"
+              placeholder="ارسال اکسپرس زیر ۲ ساعت با حفظ کامل زنجیره سرمایش و تازگی کالا"
+              variant="outlined"
+              density="compact"
+              clearable
+            ></v-text-field>
           </v-col>
         </v-row>
 

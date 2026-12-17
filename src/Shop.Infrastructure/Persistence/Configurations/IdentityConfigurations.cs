@@ -225,3 +225,25 @@ public class CustomerAddressConfiguration : IEntityTypeConfiguration<CustomerAdd
         builder.HasIndex(a => a.UserId);
     }
 }
+
+public class OtpVerificationConfiguration : IEntityTypeConfiguration<OtpVerification>
+{
+    public void Configure(EntityTypeBuilder<OtpVerification> builder)
+    {
+        builder.ToTable("OtpVerifications");
+
+        builder.HasKey(o => o.Id);
+        builder.Property(o => o.Id).ValueGeneratedNever();
+
+        builder.Property(o => o.PhoneNumber)
+            .IsRequired()
+            .HasMaxLength(20);
+
+        builder.Property(o => o.Code)
+            .IsRequired()
+            .HasMaxLength(10);
+
+        builder.HasIndex(o => o.PhoneNumber);
+        builder.HasIndex(o => new { o.PhoneNumber, o.IsUsed, o.ExpiresAtUtc });
+    }
+}

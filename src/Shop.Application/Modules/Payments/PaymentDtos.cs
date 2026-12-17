@@ -84,9 +84,13 @@ public record PaymentVerificationResponseDto(
     string TrackingNumber,
     PaymentStatus Status,
     string OrderNumber,
+    Guid OrderId,
     string? ReferenceNumber,
     string? MaskedCardNumber,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    decimal Amount = 0,
+    string? GatewayName = null,
+    string? GatewayDisplayName = null);
 
 public record RefundPaymentRequestDto(
     decimal Amount,
@@ -102,4 +106,58 @@ public record PaymentProviderDto(
     string Name,
     string DisplayName,
     string Description,
-    bool IsActive);
+    bool IsActive,
+    bool IsSandbox = false);
+
+public record PaymentGatewayDto(
+    Guid Id,
+    string Name,
+    string DisplayName,
+    string Description,
+    string ProviderType,
+    string MerchantId,
+    string? ApiKey,
+    string? TerminalId,
+    string? Username,
+    string? Password,
+    string? BaseUrl,
+    string? AdditionalSettingsJson,
+    bool IsSandbox,
+    bool IsActive,
+    bool IsDefault,
+    int DisplayOrder,
+    DateTime CreatedAtUtc);
+
+public record CreatePaymentGatewayDto(
+    string Name,
+    string DisplayName,
+    string ProviderType,
+    string MerchantId,
+    string? Description = null,
+    string? ApiKey = null,
+    string? TerminalId = null,
+    string? Username = null,
+    string? Password = null,
+    string? BaseUrl = null,
+    string? AdditionalSettingsJson = null,
+    bool IsSandbox = false,
+    bool IsActive = true,
+    bool IsDefault = false,
+    int DisplayOrder = 0);
+
+public record UpdatePaymentGatewayDto(
+    string DisplayName,
+    string ProviderType,
+    string MerchantId,
+    string? Description = null,
+    string? ApiKey = null,
+    string? TerminalId = null,
+    string? Username = null,
+    string? Password = null,
+    string? BaseUrl = null,
+    string? AdditionalSettingsJson = null,
+    bool IsSandbox = false,
+    bool IsActive = true,
+    bool IsDefault = false,
+    int DisplayOrder = 0);
+

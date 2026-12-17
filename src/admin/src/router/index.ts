@@ -68,6 +68,12 @@ const router = createRouter({
           meta: { title: 'تراکنش‌های مالی و پرداخت' }
         },
         {
+          path: 'payment-gateways',
+          name: 'PaymentGateways',
+          component: () => import('@/views/payments/PaymentGatewaysView.vue'),
+          meta: { title: 'درگاه‌های پرداخت' }
+        },
+        {
           path: 'customers',
           name: 'Customers',
           component: () => import('@/views/customers/CustomersView.vue'),
@@ -92,16 +98,28 @@ const router = createRouter({
           meta: { title: 'مدیریت نظرات خریداران' }
         },
         {
+          path: 'sms',
+          name: 'SmsManagement',
+          component: () => import('@/views/sms/SmsManagementView.vue'),
+          meta: { title: 'مدیریت سامانه پیامک و SMS.ir' }
+        },
+        {
           path: 'notifications',
           name: 'Notifications',
-          component: () => import('@/views/notifications/NotificationsView.vue'),
+          component: () => import('@/views/sms/SmsManagementView.vue'),
           meta: { title: 'قالب‌ها و سیستم اطلاع‌رسانی' }
         },
         {
           path: 'cms',
           name: 'CMS',
           component: () => import('@/views/cms/CmsView.vue'),
-          meta: { title: 'مدیریت صفحات محتوا' }
+          meta: { title: 'مدیریت صفحات محتوا و سکشن‌ها' }
+        },
+        {
+          path: 'articles',
+          name: 'Articles',
+          component: () => import('@/views/articles/ArticlesView.vue'),
+          meta: { title: 'مجله و مقالات فروشگاه' }
         },
         {
           path: 'seo',

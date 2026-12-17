@@ -11,6 +11,8 @@ namespace Shop.Api.Controllers;
 public class AuthController : ApiController
 {
     private readonly IIdentityService _identityService;
+    private readonly IValidator<SendOtpRequestDto> _sendOtpValidator;
+    private readonly IValidator<VerifyOtpRequestDto> _verifyOtpValidator;
     private readonly IValidator<RegisterRequestDto> _registerValidator;
     private readonly IValidator<LoginRequestDto> _loginValidator;
     private readonly IValidator<ForgotPasswordRequestDto> _forgotPasswordValidator;
@@ -21,6 +23,8 @@ public class AuthController : ApiController
 
     public AuthController(
         IIdentityService identityService,
+        IValidator<SendOtpRequestDto> sendOtpValidator,
+        IValidator<VerifyOtpRequestDto> verifyOtpValidator,
         IValidator<RegisterRequestDto> registerValidator,
         IValidator<LoginRequestDto> loginValidator,
         IValidator<ForgotPasswordRequestDto> forgotPasswordValidator,
@@ -30,6 +34,8 @@ public class AuthController : ApiController
         ICurrentUserService currentUserService)
     {
         _identityService = identityService;
+        _sendOtpValidator = sendOtpValidator;
+        _verifyOtpValidator = verifyOtpValidator;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
         _forgotPasswordValidator = forgotPasswordValidator;
@@ -37,6 +43,40 @@ public class AuthController : ApiController
         _changePasswordValidator = changePasswordValidator;
         _updateProfileValidator = updateProfileValidator;
         _currentUserService = currentUserService;
+    }
+
+    [HttpPost("send-otp")]
+    [ProducesResponseType(typeof(ApiResponse<SendOtpResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult> SendOtp([FromBody] SendOtpRequestDto request, CancellationToken cancellationToken)
+    {
+        var validation = await _sendOtpValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            var errors = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage));
+            return HandleResult(Result.Failure<SendOtpResponseDto>(Error.Validation("Validation.Error", errors)));
+        }
+
+        var result = await _identityService.SendOtpAsync(request, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpPost("verify-otp")]
+    [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult> VerifyOtp([FromBody] VerifyOtpRequestDto request, CancellationToken cancellationToken)
+    {
+        var validation = await _verifyOtpValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            var errors = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage));
+            return HandleResult(Result.Failure<AuthResponseDto>(Error.Validation("Validation.Error", errors)));
+        }
+
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var result = await _identityService.VerifyOtpAsync(request, ip, cancellationToken);
+        return HandleResult(result);
     }
 
     [HttpPost("register")]

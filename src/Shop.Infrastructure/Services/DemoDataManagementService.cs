@@ -143,16 +143,28 @@ public class DemoDataManagementService : IDemoDataManagementService
         // Files analysis
         var demoFileUrls = await _context.ProductImages
             .Where(i => i.DataOrigin == DataOrigin.DemoSeed)
-            .Select(i => i.Url)
-            .Concat(_context.Categories.Where(c => c.DataOrigin == DataOrigin.DemoSeed && c.ImageUrl != null).Select(c => c.ImageUrl!))
-            .Concat(_context.Brands.Where(b => b.DataOrigin == DataOrigin.DemoSeed && b.LogoUrl != null).Select(b => b.LogoUrl!))
-            .Concat(_context.Banners.Where(b => b.DataOrigin == DataOrigin.DemoSeed).Select(b => b.ImageUrl))
-            .Distinct()
+            .Select(i => new { i.Url, i.ProductId })
             .ToListAsync(cancellationToken);
 
-        var sampleFiles = demoFileUrls.Take(10).ToList();
-        var filesToDelete = demoFileUrls.Count;
-        var filesPreserved = 0;
+        var candidateFileUrls = demoFileUrls
+            .Where(i => !archivedProductIds.Contains(i.ProductId))
+            .Select(i => i.Url)
+            .Concat(await _context.Categories.Where(c => c.DataOrigin == DataOrigin.DemoSeed && c.ImageUrl != null).Select(c => c.ImageUrl!).ToListAsync(cancellationToken))
+            .Concat(await _context.Brands.Where(b => b.DataOrigin == DataOrigin.DemoSeed && b.LogoUrl != null).Select(b => b.LogoUrl!).ToListAsync(cancellationToken))
+            .Concat(await _context.Banners.Where(b => b.DataOrigin == DataOrigin.DemoSeed).Select(b => b.ImageUrl).ToListAsync(cancellationToken))
+            .Where(u => !string.IsNullOrWhiteSpace(u) && u.StartsWith("/uploads/"))
+            .Distinct()
+            .ToList();
+
+        var preservedFileUrls = demoFileUrls
+            .Where(i => archivedProductIds.Contains(i.ProductId))
+            .Select(i => i.Url)
+            .Distinct()
+            .ToHashSet();
+
+        var sampleFiles = candidateFileUrls.Where(u => !preservedFileUrls.Contains(u)).Take(10).ToList();
+        var filesPreserved = candidateFileUrls.Count(u => preservedFileUrls.Contains(u)) + preservedFileUrls.Count(u => !candidateFileUrls.Contains(u));
+        var filesToDelete = candidateFileUrls.Count(u => !preservedFileUrls.Contains(u));
 
         var warnings = new List<string>();
         if (variantsToArchive > 0)
@@ -273,9 +285,10 @@ public class DemoDataManagementService : IDemoDataManagementService
                     filesCandidateForDeletion.AddRange(p.Images.Select(img => img.Url));
                 }
 
-                // 2. Delete Cart Items for variants to be deleted
+                // 2. Delete Cart Items for all purged/archived demo variants
+                var allDemoVariantIds = allDemoVariants.Select(v => v.Id).ToHashSet();
                 var cartItemsToDelete = await _context.CartItems
-                    .Where(ci => variantIdsToDelete.Contains(ci.ProductVariantId))
+                    .Where(ci => allDemoVariantIds.Contains(ci.ProductVariantId))
                     .ToListAsync(cancellationToken);
                 _context.CartItems.RemoveRange(cartItemsToDelete);
 
@@ -295,8 +308,18 @@ public class DemoDataManagementService : IDemoDataManagementService
                     .ToListAsync(cancellationToken);
                 _context.StockItems.RemoveRange(stockItemsToDelete);
 
-                // 4. Delete Product Variant Attributes & Specifications
+                var stockMovementsToDelete = await _context.StockMovements
+                    .Where(sm => variantIdsToDelete.Contains(sm.ProductVariantId))
+                    .ToListAsync(cancellationToken);
+                _context.StockMovements.RemoveRange(stockMovementsToDelete);
+
+                // 4. Delete Product Variant Attributes, Specifications & Reviews
                 var productIdsToDelete = productsToDelete.Select(p => p.Id).ToHashSet();
+
+                var reviewsToDelete = await _context.ProductReviews
+                    .Where(r => productIdsToDelete.Contains(r.ProductId))
+                    .ToListAsync(cancellationToken);
+                _context.ProductReviews.RemoveRange(reviewsToDelete);
 
                 var variantAttrsToDelete = await _context.ProductVariantAttributeValues
                     .Where(va => variantIdsToDelete.Contains(va.ProductVariantId))
@@ -371,11 +394,22 @@ public class DemoDataManagementService : IDemoDataManagementService
                     .ToListAsync(cancellationToken);
                 _context.HomeSections.RemoveRange(demoHomeSections);
 
-                // 8. Delete Demo Shipping Methods if not referenced
+                // 8. Delete Demo Shipping Methods & Unused Demo Warehouses
                 var demoShipping = await _context.ShippingMethods
                     .Where(s => s.DataOrigin == DataOrigin.DemoSeed)
                     .ToListAsync(cancellationToken);
                 _context.ShippingMethods.RemoveRange(demoShipping);
+
+                var remainingStockWarehouseIds = await _context.StockItems
+                    .Where(si => !variantIdsToDelete.Contains(si.ProductVariantId))
+                    .Select(si => si.WarehouseId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+
+                var demoWarehouses = await _context.Warehouses
+                    .Where(w => w.DataOrigin == DataOrigin.DemoSeed && !remainingStockWarehouseIds.Contains(w.Id))
+                    .ToListAsync(cancellationToken);
+                _context.Warehouses.RemoveRange(demoWarehouses);
 
                 // 9. Update Bootstrap State
                 var bootstrap = await _context.StoreBootstrapStates
@@ -402,6 +436,7 @@ public class DemoDataManagementService : IDemoDataManagementService
 
                 // 10. Perform Physical File Storage Cleanup (Post DB-Commit Safe Check)
                 var webRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+                var storefrontPublicRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "storefront", "public"));
                 int physicalFilesDeleted = 0;
                 int physicalFilesFailed = 0;
 
@@ -429,6 +464,12 @@ public class DemoDataManagementService : IDemoDataManagementService
                             {
                                 File.Delete(fullPath);
                                 physicalFilesDeleted++;
+                            }
+
+                            var sfPath = Path.Combine(storefrontPublicRoot, relativePath);
+                            if (File.Exists(sfPath))
+                            {
+                                File.Delete(sfPath);
                             }
                         }
                     }

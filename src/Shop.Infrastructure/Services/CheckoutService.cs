@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Shop.Application.Common;
 using Shop.Application.Modules.Checkout;
 using Shop.Application.Modules.Inventory;
+using Shop.Application.Modules.Notifications;
 using Shop.Application.Modules.Orders;
 using Shop.Application.Modules.Pricing;
 using Shop.Application.Modules.Promotions;
@@ -23,6 +25,8 @@ public class CheckoutService : ICheckoutService
     private readonly IShippingService _shippingService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ICurrentUserService _currentUserService;
+    private readonly INotificationService _notificationService;
+    private readonly ILogger<CheckoutService> _logger;
 
     public CheckoutService(
         ShopDbContext context,
@@ -31,7 +35,9 @@ public class CheckoutService : ICheckoutService
         IPromotionService promotionService,
         IShippingService shippingService,
         IDateTimeProvider dateTimeProvider,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        INotificationService notificationService,
+        ILogger<CheckoutService> logger)
     {
         _context = context;
         _pricingService = pricingService;
@@ -40,6 +46,8 @@ public class CheckoutService : ICheckoutService
         _shippingService = shippingService;
         _dateTimeProvider = dateTimeProvider;
         _currentUserService = currentUserService;
+        _notificationService = notificationService;
+        _logger = logger;
     }
 
     public async Task<Result<CheckoutEstimateDto>> EstimateCheckoutAsync(Guid? customerId, CheckoutEstimateRequestDto request, CancellationToken cancellationToken = default)
@@ -52,18 +60,19 @@ public class CheckoutService : ICheckoutService
 
         var itemEstimates = new List<CheckoutItemEstimateDto>();
         var blockingIssues = new List<string>();
+        var staleItemIds = new List<Guid>();
         decimal subtotal = 0m;
 
-        foreach (var item in cart.Items)
+        foreach (var item in cart.Items.ToList())
         {
             var variant = await _context.ProductVariants
                 .AsNoTracking()
                 .Include(v => v.Product)
                 .FirstOrDefaultAsync(v => v.Id == item.ProductVariantId, cancellationToken);
 
-            if (variant is null)
+            if (variant is null || variant.Product is null)
             {
-                blockingIssues.Add($"Product variant '{item.ProductVariantId}' is no longer available.");
+                staleItemIds.Add(item.Id);
                 continue;
             }
 
@@ -75,12 +84,16 @@ public class CheckoutService : ICheckoutService
 
             // Check stock availability
             var stockSummary = await _inventoryService.GetStockSummaryAsync(variant.Id, cancellationToken);
-            var availableStock = stockSummary.IsSuccess ? stockSummary.Value.TotalAvailable : 0;
-            var isAvailable = availableStock >= item.Quantity;
+            var availableStock = variant.IsActive && stockSummary.IsSuccess ? stockSummary.Value.TotalAvailable : 0;
+            var isAvailable = variant.IsActive && availableStock >= item.Quantity;
 
-            if (!isAvailable)
+            if (!variant.IsActive)
             {
-                blockingIssues.Add($"Insufficient stock for '{variant.Product.Name}' ({variant.Sku}). Available: {availableStock}, Requested: {item.Quantity}.");
+                blockingIssues.Add($"کالای «{variant.Product.Name}» ({variant.Sku}) در حال حاضر غیرفعال است و قابل سفارش نیست. لطفاً آن را از سبد خرید حذف کنید.");
+            }
+            else if (!isAvailable)
+            {
+                blockingIssues.Add($"موجودی کالای «{variant.Product.Name}» ({variant.Sku}) کافی نیست. موجودی: {availableStock}، درخواستی: {item.Quantity}.");
             }
 
             itemEstimates.Add(new CheckoutItemEstimateDto(
@@ -92,6 +105,20 @@ public class CheckoutService : ICheckoutService
                 lineTotal,
                 isAvailable,
                 availableStock));
+        }
+
+        if (staleItemIds.Count > 0)
+        {
+            foreach (var staleId in staleItemIds)
+            {
+                cart.RemoveItem(staleId);
+            }
+            await _context.SaveChangesAsync(cancellationToken);
+
+            if (cart.Items.Count == 0)
+            {
+                return Error.Validation("Checkout.EmptyCart", "Cannot estimate checkout on an empty cart.");
+            }
         }
 
         // Coupon discount
@@ -139,6 +166,18 @@ public class CheckoutService : ICheckoutService
 
         var totalAmount = discountedSubtotal + shippingFee + taxAmount;
 
+        // Get store currency from the first price calculation
+        var storeCurrency = "IRR";
+        if (cart.Items.Count > 0)
+        {
+            var firstVariantId = cart.Items.First().ProductVariantId;
+            var priceResult = await _pricingService.CalculatePriceAsync(firstVariantId, cancellationToken);
+            if (priceResult.IsSuccess)
+            {
+                storeCurrency = priceResult.Value.Currency;
+            }
+        }
+
         var estimate = new CheckoutEstimateDto(
             Subtotal: Math.Round(subtotal, 2, MidpointRounding.AwayFromZero),
             DiscountAmount: Math.Round(discountAmount, 2, MidpointRounding.AwayFromZero),
@@ -146,7 +185,7 @@ public class CheckoutService : ICheckoutService
             ShippingFee: Math.Round(shippingFee, 2, MidpointRounding.AwayFromZero),
             TaxAmount: Math.Round(taxAmount, 2, MidpointRounding.AwayFromZero),
             TotalAmount: Math.Round(totalAmount, 2, MidpointRounding.AwayFromZero),
-            Currency: "USD",
+            Currency: storeCurrency,
             Items: itemEstimates,
             CanProceedToOrder: blockingIssues.Count == 0,
             BlockingIssues: blockingIssues);
@@ -193,15 +232,42 @@ public class CheckoutService : ICheckoutService
         var orderItemsData = new List<(ProductVariant Variant, string ProductName, decimal BasePrice, decimal DiscountAmount, int Quantity)>();
         decimal subtotal = 0m;
 
-        foreach (var item in cart.Items)
+        foreach (var item in cart.Items.ToList())
         {
             var variant = await _context.ProductVariants
                 .Include(v => v.Product)
                 .FirstOrDefaultAsync(v => v.Id == item.ProductVariantId, cancellationToken);
 
-            if (variant is null)
+            if (variant is null || variant.Product is null)
             {
-                return Error.Validation("Checkout.ProductUnavailable", $"Product variant '{item.ProductVariantId}' is no longer available.");
+                // Remove orphaned items whose product/variant was deleted so subsequent cart loads and estimates stay clean
+                var allStaleIds = new List<Guid>();
+                foreach (var ci in cart.Items.ToList())
+                {
+                    var exists = await _context.ProductVariants
+                        .AsNoTracking()
+                        .AnyAsync(v => v.Id == ci.ProductVariantId && v.Product != null, cancellationToken);
+                    if (!exists)
+                    {
+                        allStaleIds.Add(ci.Id);
+                    }
+                }
+                foreach (var staleId in allStaleIds)
+                {
+                    cart.RemoveItem(staleId);
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+
+                return Error.Validation(
+                    "Checkout.ProductUnavailable",
+                    "برخی از کالاهای سبد خرید شما دیگر موجود نیستند یا حذف شده‌اند. سبد خرید به‌روزرسانی شد؛ لطفاً اقلام سفارش را بررسی و مجدداً تلاش کنید.");
+            }
+
+            if (!variant.IsActive)
+            {
+                return Error.Validation(
+                    "Checkout.ProductUnavailable",
+                    $"کالای «{variant.Product.Name}» ({variant.Sku}) در حال حاضر غیرفعال است و قابل سفارش نیست.");
             }
 
             // Check inventory
@@ -211,7 +277,7 @@ public class CheckoutService : ICheckoutService
                 var available = stockSummary.IsSuccess ? stockSummary.Value.TotalAvailable : 0;
                 return Error.Validation(
                     "Checkout.InsufficientStock",
-                    $"Insufficient stock for '{variant.Product.Name}' ({variant.Sku}). Available: {available}, Requested: {item.Quantity}.");
+                    $"موجودی کالای «{variant.Product.Name}» ({variant.Sku}) کافی نیست. موجودی: {available}، درخواستی: {item.Quantity}.");
             }
 
             // Recalculate price strictly from backend (NEVER trusting client input)
@@ -298,6 +364,18 @@ public class CheckoutService : ICheckoutService
                 request.BillingAddress.StateOrProvince);
         }
 
+        // Get store currency from the first price calculation
+        var storeCurrency = "IRR";
+        if (orderItemsData.Count > 0)
+        {
+            var firstVariantId = orderItemsData[0].Variant.Id;
+            var priceResult = await _pricingService.CalculatePriceAsync(firstVariantId, cancellationToken);
+            if (priceResult.IsSuccess)
+            {
+                storeCurrency = priceResult.Value.Currency;
+            }
+        }
+
         var order = Order.Create(
             orderNumber: orderNumber,
             customerEmail: customerEmail,
@@ -308,7 +386,7 @@ public class CheckoutService : ICheckoutService
             discountAmount: couponDiscount,
             taxAmount: taxAmount,
             totalAmount: grandTotal,
-            currency: "USD",
+            currency: storeCurrency,
             customerId: customerId,
             customerPhone: customerPhone,
             billingAddress: billingAddress,
@@ -370,6 +448,35 @@ public class CheckoutService : ICheckoutService
         cart.Clear();
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // 11. Dispatch OrderCreated Notification Event in background
+        try
+        {
+            var phone = customerPhone ?? order.ShippingAddress.PhoneNumber;
+            if (!string.IsNullOrWhiteSpace(phone))
+            {
+                var tokens = new Dictionary<string, string>
+                {
+                    ["OrderNumber"] = order.OrderNumber,
+                    ["CustomerName"] = order.ShippingAddress.FullName,
+                    ["TotalAmount"] = order.TotalAmount.ToString("N0")
+                };
+
+                await _notificationService.EnqueueNotificationAsync(
+                    notificationType: "OrderCreated",
+                    recipient: phone,
+                    channel: Domain.Modules.Notifications.NotificationChannel.Sms,
+                    tokens: tokens,
+                    language: "fa",
+                    orderId: order.Id,
+                    idempotencyKey: $"OrderCreated_{order.Id}",
+                    cancellationToken: cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to enqueue OrderCreated notification for order {OrderNumber}.", order.OrderNumber);
+        }
 
         return Result<OrderConfirmationDto>.Success(new OrderConfirmationDto(
             order.Id,

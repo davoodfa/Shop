@@ -135,3 +135,56 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
         builder.HasIndex(t => t.CreatedAtUtc);
     }
 }
+
+public class PaymentGatewayConfiguration : IEntityTypeConfiguration<PaymentGateway>
+{
+    public void Configure(EntityTypeBuilder<PaymentGateway> builder)
+    {
+        builder.ToTable("PaymentGateways");
+
+        builder.HasKey(g => g.Id);
+        builder.Property(g => g.Id).ValueGeneratedNever();
+
+        builder.Property(g => g.Name)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        builder.HasIndex(g => g.Name)
+            .IsUnique();
+
+        builder.Property(g => g.DisplayName)
+            .IsRequired()
+            .HasMaxLength(150);
+
+        builder.Property(g => g.Description)
+            .HasMaxLength(500);
+
+        builder.Property(g => g.ProviderType)
+            .IsRequired()
+            .HasMaxLength(50);
+
+        builder.Property(g => g.MerchantId)
+            .HasMaxLength(255);
+
+        builder.Property(g => g.ApiKey)
+            .HasMaxLength(255);
+
+        builder.Property(g => g.TerminalId)
+            .HasMaxLength(100);
+
+        builder.Property(g => g.Username)
+            .HasMaxLength(100);
+
+        builder.Property(g => g.Password)
+            .HasMaxLength(255);
+
+        builder.Property(g => g.BaseUrl)
+            .HasMaxLength(500);
+
+        builder.Property(g => g.AdditionalSettingsJson)
+            .HasMaxLength(4000);
+
+        builder.HasIndex(g => g.IsActive);
+        builder.HasIndex(g => g.DisplayOrder);
+    }
+}

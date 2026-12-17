@@ -145,5 +145,25 @@ public class CreateAttributeValidator : AbstractValidator<CreateAttributeRequest
         RuleFor(x => x.DisplayName)
             .NotEmpty().WithMessage("Display name is required.")
             .MaximumLength(100);
+
+        RuleFor(x => x.Group)
+            .MaximumLength(100);
+    }
+}
+
+public class UpdateAttributeValidator : AbstractValidator<UpdateAttributeRequestDto>
+{
+    public UpdateAttributeValidator()
+    {
+        RuleFor(x => x.Name)
+            .NotEmpty().WithMessage("Attribute name is required.")
+            .MaximumLength(100);
+
+        RuleFor(x => x.DisplayName)
+            .NotEmpty().WithMessage("Display name is required.")
+            .MaximumLength(100);
+
+        RuleFor(x => x.Group)
+            .MaximumLength(100);
     }
 }

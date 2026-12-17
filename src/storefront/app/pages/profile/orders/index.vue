@@ -5,6 +5,7 @@ const authStore = useAuthStore()
 const router = useRouter()
 const api = useApi()
 const { setPageSeo } = useSeo()
+const { currencyUnit } = useStoreSettings()
 
 setPageSeo({
   title: 'سفارش‌های من',
@@ -14,6 +15,7 @@ setPageSeo({
 const page = ref(1)
 const orders = ref<PagedList<OrderSummaryDto> | null>(null)
 const isLoading = ref(true)
+const loadError = ref('')
 
 onMounted(async () => {
   if (!authStore.isAuthenticated) {
@@ -26,14 +28,16 @@ onMounted(async () => {
 
 const loadOrders = async () => {
   isLoading.value = true
+  loadError.value = ''
   try {
     const res = await api.get<PagedList<OrderSummaryDto>>('/api/v1/storefront/orders', {
       pageNumber: page.value,
       pageSize: 10
     })
     orders.value = res
-  } catch {
+  } catch (err: any) {
     orders.value = null
+    loadError.value = err?.message || 'خطا در بارگذاری تاریخچه سفارش‌ها. لطفاً اتصال اینترنت خود را بررسی و دوباره تلاش فرمایید.'
   } finally {
     isLoading.value = false
   }
@@ -52,14 +56,19 @@ const formatDate = (iso: string) => {
 const getStatusBadge = (status: string) => {
   switch (status) {
     case 'Paid':
+    case 'PaymentConfirmed':
+      return { text: 'پرداخت شده', class: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
     case 'Processing':
-      return { text: 'در حال پردازش / پرداخت شده', class: 'bg-blue-50 text-blue-700 border-blue-200' }
+      return { text: 'در حال پردازش', class: 'bg-blue-50 text-blue-700 border-blue-200' }
     case 'Shipped':
       return { text: 'ارسال شده', class: 'bg-purple-50 text-purple-700 border-purple-200' }
     case 'Delivered':
       return { text: 'تحویل داده شده', class: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
     case 'Cancelled':
       return { text: 'لغو شده', class: 'bg-red-50 text-red-700 border-red-200' }
+    case 'Refunded':
+      return { text: 'مسترد شده', class: 'bg-slate-100 text-slate-700 border-slate-300' }
+    case 'PendingPayment':
     default:
       return { text: 'در انتظار پرداخت', class: 'bg-amber-50 text-amber-700 border-amber-200' }
   }
@@ -77,6 +86,26 @@ const getStatusBadge = (status: string) => {
 
     <div v-if="isLoading" class="py-16">
       <LoadingSpinner />
+    </div>
+
+    <!-- Error State -->
+    <div
+      v-else-if="loadError"
+      class="text-center py-16 bg-white rounded-3xl border border-red-100 shadow-sm p-8 space-y-4"
+    >
+      <div class="w-16 h-16 bg-red-50 text-red-500 rounded-3xl flex items-center justify-center mx-auto">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      </div>
+      <p class="text-sm font-bold text-slate-800">{{ loadError }}</p>
+      <button
+        type="button"
+        @click="loadOrders"
+        class="inline-block py-2.5 px-6 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-md transition"
+      >
+        تلاش مجدد
+      </button>
     </div>
 
     <!-- Empty State -->
@@ -127,7 +156,7 @@ const getStatusBadge = (status: string) => {
         <div class="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-50">
           <div class="text-left">
             <span class="text-base font-black text-slate-900 block">{{ formatPrice(order.totalAmount) }}</span>
-            <span class="text-[10px] text-slate-400">تومان</span>
+            <span class="text-[10px] text-slate-400">{{ order.currency === 'IRR' ? 'ریال' : (order.currency === 'TOMAN' ? 'تومان' : currencyUnit) }}</span>
           </div>
 
           <NuxtLink

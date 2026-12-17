@@ -155,6 +155,9 @@ public interface IShippingService
     Task<Result<decimal>> CalculateShippingFeeAsync(Guid shippingMethodId, decimal subtotal, CancellationToken cancellationToken = default);
     Task<Result<decimal>> CalculateShippingFeeAsync(Guid shippingMethodId, AddressDto? address, decimal subtotal, decimal totalWeightKg = 0m, CancellationToken cancellationToken = default);
 
+    // Address validation for shipping zones
+    Task<Result<bool>> ValidateAddressForShippingAsync(AddressDto address, Guid? shippingMethodId = null, CancellationToken cancellationToken = default);
+
     // Zones
     Task<Result<IReadOnlyList<ShippingZoneDto>>> GetShippingZonesAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
     Task<Result<ShippingZoneDto>> GetShippingZoneByIdAsync(Guid id, CancellationToken cancellationToken = default);
